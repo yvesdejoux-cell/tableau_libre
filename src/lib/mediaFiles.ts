@@ -4,7 +4,9 @@ import type { Page, VideoObject } from "../types";
 import { basename } from "./files";
 
 export const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/")));
-export const joinPath = (dir: string, name: string) => `${dir}${dir.includes("\\") ? "\\" : "/"}${name}`;
+/** Séparateur du système d'après un chemin : « \ » sous Windows, « / » sous Linux. */
+export const sepOf = (path: string) => (path.includes("\\") ? "\\" : "/");
+export const joinPath = (dir: string, name: string) => `${dir}${sepOf(dir)}${name}`;
 
 /** Résout « ..\..\son.wma » à partir d'un dossier. */
 export function resolveFrom(dir: string, target: string): string {
@@ -14,7 +16,7 @@ export function resolveFrom(dir: string, target: string): string {
     if (part === "..") parts.pop();
     else if (part && part !== ".") parts.push(part);
   }
-  return parts.join("\\");
+  return parts.join(sepOf(dir));
 }
 
 /** Nom de fichier lu dans un .iwb ou un import : jamais de chemin, pour rester dans le dossier de la session. */

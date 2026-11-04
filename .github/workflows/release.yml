@@ -8,9 +8,24 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ""
+          - platform: ubuntu-22.04
+            args: "--bundles appimage,deb"
+    runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Paquets système (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
 
       - uses: actions/setup-node@v4
         with:
@@ -32,5 +47,26 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Tableau Libre ${{ github.ref_name }}"
-          releaseBody: "Installeur Windows : télécharger le fichier `.exe` ci-dessous. Il n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », cliquer sur « Informations complémentaires », puis « Exécuter quand même »."
+          releaseBody: |
+            **Windows**
+            - Avec installation : le fichier `Tableau.Libre_…_x64-setup.exe`.
+            - Sans installation : le fichier `Tableau-Libre_…_portable_x64.exe`, à lancer directement (depuis une clé USB par exemple). Il utilise WebView2, déjà présent sur Windows 10 et 11.
+
+            Les fichiers ne sont pas signés : si Windows affiche « Windows a protégé votre ordinateur », cliquer sur « Informations complémentaires », puis « Exécuter quand même ».
+
+            **Linux**
+            - Sans installation : le fichier `.AppImage`. Le rendre exécutable (clic droit > Propriétés > Permissions, ou `chmod +x`), puis le lancer.
+            - Debian, Ubuntu, Linux Mint : le fichier `.deb`.
           releaseDraft: false
+          args: ${{ matrix.args }}
+
+      - name: Version portable (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          name="Tableau-Libre_${version}_portable_x64.exe"
+          cp src-tauri/target/release/tableau-libre.exe "$name"
+          gh release upload "${{ github.ref_name }}" "$name" --clobber

@@ -53,6 +53,9 @@
       "webviewInstallMode": { "type": "embedBootstrapper" },
       "nsis": { "languages": ["French"] },
       "wix": { "language": "fr-FR" }
+    },
+    "linux": {
+      "appimage": { "bundleMediaFramework": true }
     }
   }
 }

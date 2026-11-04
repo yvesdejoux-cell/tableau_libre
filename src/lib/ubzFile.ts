@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import type { Page } from "../types";
 import { basename, blobChunks, readFileBlob } from "./files";
 import { getMedia, mediaPath, setMediaPath, usedMediaIds } from "./media";
-import { joinPath } from "./mediaFiles";
+import { joinPath, sepOf } from "./mediaFiles";
 import { buildUbz } from "./ubz";
 import { readUbz, type UbzPages, type UbzSource } from "./ubzRead";
 import { PAGE_H, PAGE_W } from "./view";
@@ -95,7 +95,7 @@ export async function ubzBlob(title: string, pages: Page[], currentIndex: number
 /** Ouvre un .ubz du disque : Rust l'extrait dans le cache, et les médias y sont lus sans passer par la mémoire. */
 export async function openUbzFile(path: string): Promise<UbzPages & { paths: Map<string, string> }> {
   const { dir, files } = await invoke<{ dir: string; files: string[] }>("ubz_open", { path });
-  const at = (name: string) => joinPath(dir, name.replace(/\//g, "\\"));
+  const at = (name: string) => joinPath(dir, name.replace(/\//g, sepOf(dir)));
   const source: UbzSource = {
     names: files,
     text: (name) => readTextFile(at(name)),
