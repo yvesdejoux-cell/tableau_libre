@@ -11,6 +11,9 @@ workflow:
 variables:
   CARGO_HOME: $CI_PROJECT_DIR/.cargo
   RUSTUP_HOME: $CI_PROJECT_DIR/.rustup
+  # Les serveurs de La Forge sont lents : optimisation plus légère que sur un PC (fichier un peu plus gros).
+  CARGO_PROFILE_RELEASE_LTO: "thin"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
   PACKAGE_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/tableau-libre/${CI_COMMIT_TAG}"
 
 .rust_node: &rust_node
@@ -20,6 +23,7 @@ variables:
 
 .cache: &cache
   key: $CI_JOB_NAME
+  when: always
   paths: [.cargo/registry, .cargo/bin, .rustup, src-tauri/target]
 
 linux:
