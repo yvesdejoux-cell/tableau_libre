@@ -1,0 +1,117 @@
+# Publication de Tableau Libre sur La Forge : se déclenche à l'envoi d'une étiquette v*.
+# Windows est compilé depuis Linux (cargo-xwin + NSIS) ; Linux sur Ubuntu 22.04 pour que
+# l'AppImage marche aussi sur les distributions un peu anciennes.
+
+stages: [build, upload, release]
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v/
+
+variables:
+  CARGO_HOME: $CI_PROJECT_DIR/.cargo
+  RUSTUP_HOME: $CI_PROJECT_DIR/.rustup
+  PACKAGE_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/tableau-libre/${CI_COMMIT_TAG}"
+
+.rust_node: &rust_node
+  - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  - export PATH="$CARGO_HOME/bin:$PATH"
+  - node --version && cargo --version
+
+.cache: &cache
+  key: $CI_JOB_NAME
+  paths: [.cargo/registry, .cargo/bin, .rustup, src-tauri/target]
+
+linux:
+  stage: build
+  image: ubuntu:22.04
+  timeout: 2h
+  cache: *cache
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+    APPIMAGE_EXTRACT_AND_RUN: "1"
+    NO_STRIP: "true"
+  script:
+    - apt-get update
+    - apt-get install -y curl ca-certificates build-essential file xdg-utils xz-utils pkg-config libssl-dev
+      libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+    - curl -sSf https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1
+    - *rust_node
+    - npm ci
+    - npm test
+    - npm run tauri build -- --bundles appimage,deb
+    - mkdir -p out
+    - V=$CI_COMMIT_TAG
+    - cp src-tauri/target/release/bundle/appimage/*.AppImage "out/Tableau-Libre_${V}_amd64.AppImage"
+    - cp src-tauri/target/release/bundle/deb/*.deb "out/Tableau-Libre_${V}_amd64.deb"
+  artifacts:
+    paths: [out/]
+    expire_in: 1 week
+
+windows:
+  stage: build
+  image: node:24-bookworm
+  timeout: 2h
+  cache: *cache
+  script:
+    - apt-get update
+    - apt-get install -y nsis lld llvm clang
+    - *rust_node
+    - rustup target add x86_64-pc-windows-msvc
+    - command -v cargo-xwin || cargo install --locked cargo-xwin
+    - npm ci
+    - npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
+    - mkdir -p out
+    - V=$CI_COMMIT_TAG
+    - T=src-tauri/target/x86_64-pc-windows-msvc/release
+    - cp $T/bundle/nsis/*-setup.exe "out/Tableau-Libre_${V}_x64-setup.exe"
+    - cp $T/tableau-libre.exe "out/Tableau-Libre_${V}_portable_x64.exe"
+  artifacts:
+    paths: [out/]
+    expire_in: 1 week
+
+upload:
+  stage: upload
+  image: curlimages/curl:latest
+  needs: [linux, windows]
+  script:
+    - |
+      for f in out/*; do
+        curl -sSf --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$f" "$PACKAGE_URL/$(basename "$f")"
+        echo
+      done
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs: [upload]
+  script:
+    - echo "Publication de $CI_COMMIT_TAG"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: "Tableau Libre $CI_COMMIT_TAG"
+    description: |
+      **Windows**
+      - Avec installation : `Tableau-Libre_…_x64-setup.exe`.
+      - Sans installation : `Tableau-Libre_…_portable_x64.exe`, à lancer directement (depuis une clé USB par exemple). Il utilise WebView2, déjà présent sur Windows 10 et 11.
+
+      Les fichiers ne sont pas signés : si Windows affiche « Windows a protégé votre ordinateur », cliquer sur « Informations complémentaires », puis « Exécuter quand même ».
+
+      **Linux**
+      - Sans installation : `.AppImage`. Le rendre exécutable (clic droit > Propriétés > Permissions, ou `chmod +x`), puis le lancer.
+      - Debian, Ubuntu, Linux Mint : `.deb`.
+    assets:
+      links:
+        - name: "Windows — installeur"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/tableau-libre/${CI_COMMIT_TAG}/Tableau-Libre_${CI_COMMIT_TAG}_x64-setup.exe"
+          link_type: package
+        - name: "Windows — sans installation"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/tableau-libre/${CI_COMMIT_TAG}/Tableau-Libre_${CI_COMMIT_TAG}_portable_x64.exe"
+          link_type: package
+        - name: "Linux — AppImage (sans installation)"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/tableau-libre/${CI_COMMIT_TAG}/Tableau-Libre_${CI_COMMIT_TAG}_amd64.AppImage"
+          link_type: package
+        - name: "Linux — .deb"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/tableau-libre/${CI_COMMIT_TAG}/Tableau-Libre_${CI_COMMIT_TAG}_amd64.deb"
+          link_type: package
