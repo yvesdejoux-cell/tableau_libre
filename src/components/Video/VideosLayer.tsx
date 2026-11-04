@@ -5,7 +5,7 @@ import { importedMedia, pickMediaFile } from "../../lib/importVideo";
 import { forgetMediaUrl, mediaUrl, setMediaBlob, setMediaPath } from "../../lib/media";
 import { useSessionStore } from "../../store/useSessionStore";
 import { parseVideoLink } from "../../lib/videoLinks";
-import { useEmbedSrc } from "../../lib/youtubeRelay";
+import { useEmbedSrc } from "../../lib/localHttp";
 import { PAGE_H, PAGE_W, type View } from "../../lib/view";
 import { useBoardStore } from "../../store/useBoardStore";
 import type { VideoObject } from "../../types";

@@ -11,7 +11,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 #[cfg(target_os = "linux")]
-mod youtube_relay;
+mod local_http;
 
 /// Extractions gardées pour rouvrir vite un document, et pour une autre fenêtre encore ouverte dessus.
 const KEEP_OPENED: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -31,12 +31,16 @@ fn launch_file(app: tauri::AppHandle) -> Option<String> {
     Some(path)
 }
 
-/// Port du relais local des lecteurs YouTube (Linux seulement, voir `youtube_relay`).
+/// Serveur local des lecteurs YouTube et des médias (Linux seulement, voir `local_http`).
+#[cfg(target_os = "linux")]
 #[tauri::command]
-fn youtube_relay_port() -> Option<u16> {
-    #[cfg(target_os = "linux")]
-    return youtube_relay::port();
-    #[cfg(not(target_os = "linux"))]
+fn local_server(app: tauri::AppHandle) -> Option<local_http::Server> {
+    local_http::start(&app)
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn local_server() -> Option<()> {
     None
 }
 
@@ -227,7 +231,7 @@ pub fn run() {
             media_cache_dir,
             ubz_finish,
             ubz_open,
-            youtube_relay_port
+            local_server
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
