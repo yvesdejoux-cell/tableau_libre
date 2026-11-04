@@ -19,6 +19,9 @@ export function blobChunks(blob: Blob): ReadableStream<Uint8Array> {
 
 export const IS_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Version bureau sous Linux (WebKitGTK) : quelques contournements lui sont propres. */
+export const IS_LINUX_APP = IS_TAURI && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+
 export interface FileFilter {
   name: string;
   extensions: string[];

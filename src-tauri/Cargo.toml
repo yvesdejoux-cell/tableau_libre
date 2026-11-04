@@ -1,6 +1,6 @@
 [package]
 name = "tableau-libre"
-version = "0.1.4"
+version = "0.1.5"
 description = "Tableau blanc interactif pour la classe"
 authors = ["yvesdejoux-cell"]
 license = "GPL-3.0-only"

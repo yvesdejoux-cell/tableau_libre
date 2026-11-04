@@ -10,6 +10,9 @@ use tauri_plugin_fs::FsExt;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+#[cfg(target_os = "linux")]
+mod youtube_relay;
+
 /// Extractions gardées pour rouvrir vite un document, et pour une autre fenêtre encore ouverte dessus.
 const KEEP_OPENED: Duration = Duration::from_secs(7 * 24 * 3600);
 const OPENED_DIR: &str = "opened";
@@ -26,6 +29,15 @@ fn launch_file(app: tauri::AppHandle) -> Option<String> {
     })?;
     let _ = app.fs_scope().allow_file(&path);
     Some(path)
+}
+
+/// Port du relais local des lecteurs YouTube (Linux seulement, voir `youtube_relay`).
+#[tauri::command]
+fn youtube_relay_port() -> Option<u16> {
+    #[cfg(target_os = "linux")]
+    return youtube_relay::port();
+    #[cfg(not(target_os = "linux"))]
+    None
 }
 
 /// Dossier d'une session ou d'un média : ses fichiers (sans les sous-dossiers) deviennent lisibles et inscriptibles.
@@ -214,7 +226,8 @@ pub fn run() {
             allow_media_dir,
             media_cache_dir,
             ubz_finish,
-            ubz_open
+            ubz_open,
+            youtube_relay_port
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
