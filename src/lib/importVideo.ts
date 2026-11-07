@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { playableFileSrc } from "./localHttp";
 import { open } from "@tauri-apps/plugin-dialog";
 import { nanoid } from "nanoid";
 import { useBoardStore } from "../store/useBoardStore";
@@ -191,10 +192,9 @@ export const isMediaName = (name: string) => AUDIO_EXT.test(name) || VIDEO_EXT.t
  */
 export async function importedMedia(path: string, audio: boolean, onProgress: (ratio: number) => void): Promise<{ name: string; blob?: Blob } | null> {
   const name = basename(path);
-  const url = convertFileSrc(path);
-  if (await (audio ? probeAudio(url) : probeVideo(url))) return { name };
+  if (await (audio ? probeAudio(playableFileSrc(path)) : probeVideo(playableFileSrc(path)))) return { name };
   try {
-    const file = new File([await (await fetch(url)).blob()], name);
+    const file = new File([await (await fetch(convertFileSrc(path))).blob()], name);
     const blob = await convert(file, audio, new AbortController().signal, onProgress);
     return (await probeBlob(blob, audio)) ? { name: convertedName(name, audio), blob } : null;
   } catch (err) {
@@ -270,7 +270,7 @@ export async function importMediaPaths(paths: string[]) {
     centerOf(),
     async ({ path }, audio) => {
       await allowDirOf(path);
-      const url = convertFileSrc(path);
+      const url = playableFileSrc(path);
       const info = await (audio ? probeAudio(url) : probeVideo(url));
       return info && { info, mediaId: () => addMediaPath(path) };
     },

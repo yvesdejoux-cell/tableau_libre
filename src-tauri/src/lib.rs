@@ -11,6 +11,9 @@ use tauri_plugin_fs::FsExt;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+#[cfg(target_os = "linux")]
+mod local_http;
+
 /// Extractions gardées pour rouvrir vite un document, et pour une autre fenêtre encore ouverte dessus.
 const KEEP_OPENED: Duration = Duration::from_secs(7 * 24 * 3600);
 const OPENED_DIR: &str = "opened";
@@ -27,6 +30,19 @@ fn launch_file(app: tauri::AppHandle) -> Option<String> {
     })?;
     let _ = app.fs_scope().allow_file(&path);
     Some(path)
+}
+
+/// Serveur local des lecteurs YouTube et des médias (Linux seulement, voir `local_http`).
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn local_server(app: tauri::AppHandle) -> Option<local_http::Server> {
+    local_http::start(&app)
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn local_server() -> Option<()> {
+    None
 }
 
 /// Dossier d'une session ou d'un média : ses fichiers (sans les sous-dossiers) deviennent lisibles et inscriptibles.
@@ -332,7 +348,8 @@ pub fn run() {
             ubz_open,
             system_fonts,
             set_passthrough,
-            capture_screen
+            capture_screen,
+            local_server
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

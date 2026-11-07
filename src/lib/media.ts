@@ -1,4 +1,4 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { playableFileSrc } from "./localHttp";
 import { nanoid } from "nanoid";
 import type { Page } from "../types";
 
@@ -44,7 +44,7 @@ export function mediaUrl(id: string): string | null {
   const path = paths.get(id);
   const blob = blobs.get(id);
   if (!path && !blob) return null;
-  const url = path ? convertFileSrc(path) : URL.createObjectURL(blob!);
+  const url = path ? playableFileSrc(path) : URL.createObjectURL(blob!);
   urls.set(id, url);
   return url;
 }

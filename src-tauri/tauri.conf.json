@@ -24,7 +24,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https: http: asset:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://geo.dailymotion.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost",
+      "csp": "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https: http: asset:; frame-src https://www.youtube-nocookie.com http://127.0.0.1:* https://player.vimeo.com https://geo.dailymotion.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost",
       "devCsp": null,
       "assetProtocol": { "enable": true, "scope": [] }
     }

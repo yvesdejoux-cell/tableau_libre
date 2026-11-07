@@ -1,10 +1,11 @@
 import { useEffect, useReducer } from "react";
 import { ExternalLink, Film, FolderSearch, Link2Off, Music, Pause, Play } from "lucide-react";
-import { IS_TAURI, basename, openExternal, showError } from "../../lib/files";
+import { IS_LINUX_APP, IS_TAURI, basename, openExternal, showError } from "../../lib/files";
 import { importedMedia, pickMediaFile } from "../../lib/importVideo";
 import { forgetMediaUrl, mediaUrl, setMediaBlob, setMediaPath } from "../../lib/media";
 import { useSessionStore } from "../../store/useSessionStore";
 import { parseVideoLink } from "../../lib/videoLinks";
+import { useEmbedSrc } from "../../lib/localHttp";
 import { PAGE_H, PAGE_W, type View } from "../../lib/view";
 import { useBoardStore } from "../../store/useBoardStore";
 import type { VideoObject } from "../../types";
@@ -43,21 +44,25 @@ function Player({ o, active }: { o: VideoObject; active: boolean }) {
   }
   const link = parseVideoLink(o.source.url);
   if (link?.kind === "embed") {
-    return (
-      <iframe
-        className={cover}
-        src={link.src}
-        title="Vidéo en ligne"
-        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-        allowFullScreen
-        referrerPolicy="strict-origin-when-cross-origin"
-      />
-    );
+    return <EmbedFrame className={cover} src={link.src} />;
   }
   if (link?.kind === "direct") {
     return <video data-video-player={o.id} className={cover} src={link.src} controls={active} playsInline preload="metadata" />;
   }
   return <Message icon={<Link2Off size={28} />} text={o.source.url} />;
+}
+
+function EmbedFrame({ className, src }: { className: string; src: string }) {
+  return (
+    <iframe
+      className={className}
+      src={useEmbedSrc(src)}
+      title="Vidéo en ligne"
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+      allowFullScreen
+      referrerPolicy="strict-origin-when-cross-origin"
+    />
+  );
 }
 
 /** Les vidéos, sous le canvas transparent : les annotations restent par-dessus, même en lecture. */
@@ -111,7 +116,11 @@ export function PlayButtons({ videos, view, live, interactingId }: { videos: Vid
   }, []);
 
   const start = (o: VideoObject, el: HTMLMediaElement | null) => {
-    void el?.play().catch(() => {});
+    if (el) {
+      // WebKitGTK (Linux) : un média préchargé en « metadata » peut ne démarrer qu'après un saut
+      if (IS_LINUX_APP && el.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) el.currentTime = el.currentTime;
+      void el.play().catch(() => {});
+    }
     const st = useBoardStore.getState();
     // Avec un outil de dessin, le tableau reste actif pour annoter pendant la lecture
     if (st.tool === "select" || !el) {
