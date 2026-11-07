@@ -10,23 +10,43 @@ import { useAutosave } from "./hooks/useAutosave";
 import { useFileShortcuts } from "./hooks/useFileShortcuts";
 import { useSessionLifecycle } from "./hooks/useSessionLifecycle";
 import { useStartup } from "./hooks/useStartup";
+import { useEffect } from "react";
+import { CaptureOverlay, HiddenBar, ModeNotice, WindowButtons } from "./components/Mode/ModeControls";
+import { startPassthroughSync } from "./lib/displayMode";
+import { useModeStore } from "./store/useModeStore";
 
 export default function App() {
   useSessionLifecycle();
   useFileShortcuts();
   useAutosave();
   useStartup();
+  useEffect(startPassthroughSync, []);
+  const hidden = useModeStore((s) => s.mode === "hidden");
+  const uiHidden = useModeStore((s) => s.uiHidden);
 
+  // Mode caché : fond transparent, on voit le bureau ; seuls les outils et les annotations s'affichent
   return (
-    <div className="relative h-full w-full overflow-hidden bg-slate-100">
+    <div className={`relative h-full w-full overflow-hidden ${hidden ? "bg-transparent" : "bg-slate-100"}`}>
       <Board />
-      <WidgetsLayer />
-      <PageArrows />
-      <PageSorter />
-      <FileMenu />
-      <ZoomControls />
-      <FloatingToolbar />
-      <TextEditor />
+      {!uiHidden && (
+        <>
+          <WidgetsLayer />
+          {!hidden && (
+            <>
+              <PageArrows />
+              <PageSorter />
+              <FileMenu />
+              <ZoomControls />
+              <WindowButtons />
+            </>
+          )}
+          {hidden && <HiddenBar />}
+          <FloatingToolbar />
+          <TextEditor />
+          <ModeNotice />
+        </>
+      )}
+      <CaptureOverlay />
     </div>
   );
 }

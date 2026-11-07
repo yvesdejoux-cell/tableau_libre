@@ -5,12 +5,15 @@ import { IS_TAURI, confirmDiscard } from "../lib/files";
 import { clearRecovery } from "../lib/recovery";
 import { useBoardStore } from "../store/useBoardStore";
 import { useSessionStore } from "../store/useSessionStore";
+import { useModeStore } from "../store/useModeStore";
 
 export function useSessionLifecycle() {
   // Toute modification des pages marque la session comme non enregistrée
   useEffect(
     () =>
       useBoardStore.subscribe((s, prev) => {
+        const m = useModeStore.getState();
+        if (m.swapping || m.mode === "hidden") return; // page du bureau : pas le document
         if (s.pages !== prev.pages) useSessionStore.getState().setDirty(true);
       }),
     []

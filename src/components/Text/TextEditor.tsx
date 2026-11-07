@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Keyboard, Type } from "lucide-react";
 import { useDraggable } from "../../hooks/useDraggable";
-import { TEXT_LINE_HEIGHT, textCss } from "../../lib/text";
+import { TEXT_LINE_HEIGHT, TEXT_SIZES, textCss, textFont } from "../../lib/text";
+import { fontLabel } from "../../lib/fonts";
+import FontPicker from "../Toolbar/FontPicker";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 import { selectActiveText, useBoardStore } from "../../store/useBoardStore";
 import { useViewStore } from "../../store/useViewStore";
@@ -102,18 +104,33 @@ export default function TextEditor() {
         }}
       />
 
-      <TextBar kbOpen={kbOpen} onToggleKeyboard={() => setKbChoice(!kbOpen)} onEnd={end} />
+      <TextBar
+        kbOpen={kbOpen}
+        onToggleKeyboard={() => setKbChoice(!kbOpen)}
+        onEnd={end}
+        font={editing.font}
+        size={editing.fontSize}
+      />
 
       {kbOpen && <ScreenKeyboard target={ref} onText={(text) => patch({ text })} />}
     </>
   );
 }
 
-function TextBar(props: { kbOpen: boolean; onToggleKeyboard: () => void; onEnd: () => void }) {
+function TextBar(props: {
+  kbOpen: boolean;
+  onToggleKeyboard: () => void;
+  onEnd: () => void;
+  font?: string;
+  size: number;
+}) {
   const drag = useDraggable("texte", (w) => ({
     x: (window.innerWidth - w) / 2,
     y: 16,
   }));
+  const [fontAnchor, setFontAnchor] = useState<DOMRect | null>(null);
+  const setTextFont = useBoardStore((s) => s.setTextFont);
+  const setTextSize = useBoardStore((s) => s.setTextSize);
 
   return (
     <>
@@ -124,6 +141,54 @@ function TextBar(props: { kbOpen: boolean; onToggleKeyboard: () => void; onEnd: 
         className="fixed z-50 flex select-none gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur"
       >
         <DragGrip handlers={drag.handlers} vertical className="h-10 w-8" />
+        {/* Police */}
+        <button
+          type="button"
+          data-font-button
+          title={`Police : ${fontLabel(props.font)}`}
+          aria-label={`Police : ${fontLabel(props.font)}`}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setFontAnchor((cur) => (cur ? null : r));
+          }}
+          className={`flex h-10 max-w-44 items-center gap-2 rounded-lg px-2 ${
+            fontAnchor ? "bg-blue-100 text-blue-800" : "text-slate-800 hover:bg-slate-100"
+          }`}
+        >
+          <span className="text-lg leading-none" style={{ fontFamily: textFont(props.font) }}>
+            Aa
+          </span>
+          <span className="truncate text-sm">{fontLabel(props.font)}</span>
+        </button>
+        {fontAnchor && (
+          <FontPicker
+            value={props.font}
+            anchor={fontAnchor}
+            onPick={(f) => {
+              setTextFont(f);
+              setFontAnchor(null);
+            }}
+            onClose={() => setFontAnchor(null)}
+          />
+        )}
+        {/* Tailles */}
+        <div className="flex items-center border-x border-slate-200 px-1">
+          {TEXT_SIZES.map((n, i) => (
+            <button
+              key={n}
+              type="button"
+              aria-label={`Taille de texte ${n}`}
+              title={`Taille ${i + 1}`}
+              onClick={() => setTextSize(n)}
+              className={`flex h-10 w-9 items-center justify-center rounded-lg font-semibold text-slate-800 ${
+                props.size === n ? "bg-blue-100" : "hover:bg-slate-100"
+              }`}
+              style={{ fontSize: 12 + i * 4 }}
+            >
+              A
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={props.onToggleKeyboard}

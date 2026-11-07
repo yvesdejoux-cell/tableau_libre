@@ -32,7 +32,7 @@ export default function FileMenu() {
   const [open, setOpen] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
-  const drag = useDraggable("bouton-fichier", (w) => ({ x: window.innerWidth - w - 16, y: 16 }));
+  const drag = useDraggable("bouton-fichier", (w) => ({ x: window.innerWidth - w - 128, y: 16 }));
   const name = useSessionStore((s) => s.name);
   const dirty = useSessionStore((s) => s.dirty);
   const busy = useSessionStore((s) => s.busy);

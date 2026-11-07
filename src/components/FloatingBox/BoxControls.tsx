@@ -64,6 +64,7 @@ export function EdgeTab(props: { drag: Draggable; id: string; name: string; icon
   return (
     <button
       type="button"
+      data-ui
       data-text-ui={props.textUi ? "" : undefined}
       onClick={toggleCollapsed}
       title={`Afficher ${props.name}`}

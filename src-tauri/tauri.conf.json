@@ -18,6 +18,8 @@
         "minWidth": 800,
         "minHeight": 500,
         "maximized": true,
+        "fullscreen": true,
+        "transparent": true,
         "dragDropEnabled": false
       }
     ],

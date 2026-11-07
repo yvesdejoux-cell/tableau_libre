@@ -38,6 +38,7 @@ export default function StampPicker(props: {
   return createPortal(
     <div
       ref={boxRef}
+      data-ui
       className="fixed z-[60] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl"
       style={{ left: Math.max(8, left), top, width: W }}
     >

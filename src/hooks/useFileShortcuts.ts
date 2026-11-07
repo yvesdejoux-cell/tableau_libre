@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { newSession, openSession, saveSession } from "../lib/fileActions";
 import { toggleFullscreen } from "../lib/windowing";
+import { isHidden } from "../store/useModeStore";
 
 export function useFileShortcuts() {
   useEffect(() => {
@@ -18,7 +19,7 @@ export function useFileShortcuts() {
         e.preventDefault();
         return;
       }
-      if (!mod) return;
+      if (!mod || isHidden()) return; // mode caché : le document est mis de côté
 
       if (k === "s") {
         e.preventDefault();

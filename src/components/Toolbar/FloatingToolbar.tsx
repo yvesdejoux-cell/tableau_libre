@@ -5,16 +5,13 @@ import {
 } from "lucide-react";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 import VideoLinkDialog from "../Video/VideoLinkDialog";
-import FontPicker from "./FontPicker";
 import StampPicker from "./StampPicker";
 import { STAMPS, stampUrl } from "../../lib/stamps";
-import { fontLabel } from "../../lib/fonts";
 import { useDraggable } from "../../hooks/useDraggable";
 import { presets } from "../../lib/defaults";
 import { importImageFiles } from "../../lib/importImage";
 import { IS_TAURI } from "../../lib/files";
 import { MEDIA_ACCEPT, importMediaFiles, pickAndImportMedia } from "../../lib/importVideo";
-import { TEXT_SIZES, textFont } from "../../lib/text";
 import { selectActiveText, selectColorTarget, selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import { useViewStore } from "../../store/useViewStore";
 import { useWidgetStore } from "../../store/useWidgetStore";
@@ -68,7 +65,6 @@ export default function FloatingToolbar() {
   const fileRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
-  const [fontAnchor, setFontAnchor] = useState<DOMRect | null>(null);
   const [stampAnchor, setStampAnchor] = useState<DOMRect | null>(null);
 
   const s = useBoardStore();
@@ -79,8 +75,6 @@ export default function FloatingToolbar() {
   const textControls = s.tool === "text" || !!activeText;
   const colorTarget = useBoardStore(selectColorTarget);
   const shownColor = colorTarget?.color ?? s.color;
-  const shownSize = activeText?.fontSize ?? s.textSize;
-  const shownFont = activeText ? activeText.font : s.textFont;
 
   const scale = useViewStore((st) => st.s);
   // Épaisseur à l'écran ; si la plus grande (`top`) ne tient pas dans le bouton, toutes sont réduites d'autant
@@ -104,6 +98,7 @@ export default function FloatingToolbar() {
     <EdgeTab drag={drag} id="outils" name="la barre d'outils" icon={<Pen size={20} />} />
     <div
       {...drag.boxProps}
+      data-ui
       className="fixed z-50 w-[72px] select-none overflow-y-auto overflow-x-hidden rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-xl backdrop-blur"
       style={{
         ...drag.boxProps.style,
@@ -245,60 +240,6 @@ export default function FloatingToolbar() {
                 <input type="color" value={shownColor} onChange={(e) => s.setColor(e.target.value)} className="sr-only" />
               </label>
             </div>
-          )}
-
-          {/* Tailles de texte */}
-          {textControls && (
-            <div data-text-ui className="grid grid-cols-2 gap-1.5 pt-1">
-              {TEXT_SIZES.map((n, i) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-label={`Taille de texte ${n}`}
-                  onClick={() => s.setTextSize(n)}
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg font-semibold text-slate-800 ${
-                    shownSize === n ? "bg-blue-100" : "hover:bg-slate-100"
-                  }`}
-                  style={{ fontSize: 11 + i * 4 }}
-                >
-                  A
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Police */}
-          {textControls && (
-            <button
-              type="button"
-              data-text-ui
-              data-font-button
-              title={`Police : ${fontLabel(shownFont)}`}
-              aria-label={`Police : ${fontLabel(shownFont)}`}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setFontAnchor((cur) => (cur ? null : r));
-              }}
-              className={`mt-1 flex h-10 w-full flex-col items-center justify-center rounded-lg leading-none ${
-                fontAnchor ? "bg-blue-100 text-blue-800" : "text-slate-800 hover:bg-slate-100"
-              }`}
-            >
-              <span className="text-lg" style={{ fontFamily: textFont(shownFont) }}>
-                Aa
-              </span>
-              <span className="w-full truncate px-0.5 text-[9px] text-slate-500">{fontLabel(shownFont)}</span>
-            </button>
-          )}
-          {textControls && fontAnchor && (
-            <FontPicker
-              value={shownFont}
-              anchor={fontAnchor}
-              onPick={(f) => {
-                s.setTextFont(f);
-                setFontAnchor(null);
-              }}
-              onClose={() => setFontAnchor(null)}
-            />
           )}
 
           {/* Épaisseurs */}

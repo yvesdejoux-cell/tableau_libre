@@ -2,6 +2,7 @@ use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -217,6 +218,97 @@ fn list_system_fonts() -> Vec<String> {
     names
 }
 
+// --- Mode caché : fenêtre transparente, les clics traversent sauf sur les boîtes d'outils
+
+/// Zones (x, y, largeur, hauteur, en pixels CSS de la fenêtre) qui gardent les clics.
+#[derive(Default)]
+struct Passthrough {
+    enabled: bool,
+    rects: Vec<[f64; 4]>,
+}
+
+type PassthroughState = Arc<Mutex<Passthrough>>;
+
+/// Active ou non les clics traversants ; hors des zones données, la fenêtre laisse passer la souris.
+#[tauri::command]
+fn set_passthrough(state: tauri::State<PassthroughState>, enabled: bool, rects: Vec<[f64; 4]>) {
+    if let Ok(mut p) = state.lock() {
+        p.enabled = enabled;
+        p.rects = rects;
+    }
+}
+
+/// Une fenêtre ne peut pas laisser passer les clics sur une partie seulement d'elle-même :
+/// on suit le pointeur et on bascule selon qu'il est sur une boîte d'outils ou non.
+fn passthrough_loop(app: tauri::AppHandle, state: PassthroughState) {
+    let mut ignoring = false;
+    loop {
+        std::thread::sleep(Duration::from_millis(15));
+        let Some(win) = app.get_webview_window("main") else { continue };
+        let want = match state.lock() {
+            Ok(p) if p.enabled => match (win.cursor_position(), win.inner_position(), win.scale_factor()) {
+                (Ok(c), Ok(i), Ok(s)) => {
+                    let x = (c.x - i.x as f64) / s;
+                    let y = (c.y - i.y as f64) / s;
+                    !p.rects.iter().any(|r| x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])
+                }
+                _ => false, // position du pointeur inconnue (Wayland) : la fenêtre garde les clics
+            },
+            _ => false,
+        };
+        if want != ignoring && win.set_ignore_cursor_events(want).is_ok() {
+            ignoring = want;
+        }
+    }
+}
+
+/// Capture de l'écran où se trouve la fenêtre. Réponse binaire : largeur, hauteur, puis position
+/// du coin de la fenêtre dans l'image (4 entiers i32), suivis des pixels RGBA.
+#[tauri::command]
+async fn capture_screen(window: tauri::WebviewWindow) -> Result<tauri::ipc::Response, String> {
+    let pos = window.inner_position().map_err(|e| e.to_string())?;
+    let size = window.inner_size().map_err(|e| e.to_string())?;
+    let (img, ox, oy) = grab_screen(pos.x + size.width as i32 / 2, pos.y + size.height as i32 / 2).await?;
+    let mut out = Vec::with_capacity(16 + img.as_raw().len());
+    for v in [img.width() as i32, img.height() as i32, pos.x - ox, pos.y - oy] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(img.as_raw());
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[cfg(windows)]
+async fn grab_screen(cx: i32, cy: i32) -> Result<(image::RgbaImage, i32, i32), String> {
+    let m = xcap::Monitor::from_point(cx, cy).map_err(|e| e.to_string())?;
+    let img = m.capture_image().map_err(|e| e.to_string())?;
+    Ok((img, m.x().unwrap_or(0), m.y().unwrap_or(0)))
+}
+
+/// Linux (X11 comme Wayland) : portail de capture du bureau ; le système peut demander l'autorisation.
+#[cfg(target_os = "linux")]
+async fn grab_screen(_cx: i32, _cy: i32) -> Result<(image::RgbaImage, i32, i32), String> {
+    use ashpd::desktop::screenshot::Screenshot;
+    let response = Screenshot::request()
+        .interactive(false)
+        .modal(false)
+        .send()
+        .await
+        .and_then(|r| r.response())
+        .map_err(|e| format!("Capture refusée ou impossible : {e}"))?;
+    let path = url::Url::parse(response.uri().as_str())
+        .ok()
+        .and_then(|u| u.to_file_path().ok())
+        .ok_or_else(|| "Capture introuvable.".to_string())?;
+    let img = image::open(&path).map_err(|e| e.to_string())?.to_rgba8();
+    let _ = fs::remove_file(&path);
+    Ok((img, 0, 0))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+async fn grab_screen(_cx: i32, _cy: i32) -> Result<(image::RgbaImage, i32, i32), String> {
+    Err("Capture non disponible sur ce système.".into())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -226,6 +318,10 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || clean_cache(&handle));
+            let state = PassthroughState::default();
+            app.manage(state.clone());
+            let handle = app.handle().clone();
+            std::thread::spawn(move || passthrough_loop(handle, state));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -234,7 +330,9 @@ pub fn run() {
             media_cache_dir,
             ubz_finish,
             ubz_open,
-            system_fonts
+            system_fonts,
+            set_passthrough,
+            capture_screen
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

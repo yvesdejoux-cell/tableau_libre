@@ -16,6 +16,7 @@ import { arrowSize, computeShape, createPreviewNode, trianglePoints, updatePrevi
 import { MIN_TEXT_W, clampFontSize, newTextBox, textAttrs } from "../../lib/text";
 import { PAGE_H, PAGE_W, type View } from "../../lib/view";
 import { selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
+import { useModeStore } from "../../store/useModeStore";
 import { screenToPage, useViewStore } from "../../store/useViewStore";
 import { isShapeTool, type BoardObject, type ImageObject, type ShapeTool, type VideoObject } from "../../types";
 
@@ -146,6 +147,7 @@ export default function Board() {
   const isSelect = tool === "select";
   const isPan = tool === "pan";
   const isFill = tool === "fill";
+  const hiddenMode = useModeStore((s) => s.mode === "hidden");
   const selectedObj = objects.find((o) => o.id === selectedId);
 
   // --- Taille du conteneur (la vue « ajustée » se recalcule dans le store)
@@ -936,7 +938,7 @@ export default function Board() {
     <div
       ref={containerRef}
       data-board
-      className="absolute inset-0 bg-slate-300"
+      className={`absolute inset-0 ${hiddenMode ? "bg-transparent" : "bg-slate-300"}`}
       style={{
         touchAction: "none",
         cursor: isPan || spaceHeld ? "grab" : isSelect ? "default" : tool === "text" ? "text" : "crosshair",
@@ -956,8 +958,8 @@ export default function Board() {
         void importMediaFiles(files, at);
       }}
     >
-      {/* La page : fond à l'échelle d'affichage, marges grises autour */}
-      <div
+      {/* La page : fond à l'échelle d'affichage, marges grises autour ; aucune en mode caché (le bureau) */}
+      {!hiddenMode && <div
         className="pointer-events-none absolute shadow-2xl"
         style={{
           left: view.x,
@@ -966,7 +968,7 @@ export default function Board() {
           height: PAGE_H * view.s,
           ...backgroundStyle(page.background, view.s),
         }}
-      />
+      />}
 
       <VideosLayer videos={videos} view={view} live={liveVideo} interactingId={interactingId} />
 

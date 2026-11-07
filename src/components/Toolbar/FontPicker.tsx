@@ -48,10 +48,12 @@ export default function FontPicker(props: {
     return (all ?? []).filter((f) => !q || f.toLowerCase().includes(q));
   }, [all, query]);
 
-  // À droite de la barre d'outils, ou à gauche si elle est contre le bord droit
+  // Sous son bouton, ou au-dessus si le bouton est dans le bas de l'écran
   const W = 280;
-  const left = props.anchor.right + 8 + W < window.innerWidth ? props.anchor.right + 8 : props.anchor.left - W - 8;
-  const top = Math.max(8, Math.min(props.anchor.top - 40, window.innerHeight - 520));
+  const H = Math.min(512, window.innerHeight - 16);
+  const left = Math.min(props.anchor.left, window.innerWidth - W - 8);
+  const below = props.anchor.bottom + 8 + H <= window.innerHeight;
+  const top = below ? props.anchor.bottom + 8 : Math.max(8, props.anchor.top - 8 - H);
 
   const item = (font: string | undefined, label: string, key: string) => (
     <button

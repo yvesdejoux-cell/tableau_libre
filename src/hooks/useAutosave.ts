@@ -5,6 +5,7 @@ import { writeRecovery } from "../lib/recovery";
 import { serializeSession } from "../lib/session";
 import { useBoardStore } from "../store/useBoardStore";
 import { useSessionStore } from "../store/useSessionStore";
+import { isHidden } from "../store/useModeStore";
 import type { Page } from "../types";
 
 const AUTOSAVE_MS = 20_000;
@@ -19,7 +20,7 @@ export function useAutosave() {
       const sess = useSessionStore.getState();
       const board = useBoardStore.getState();
       // Rien à faire si rien n'a changé depuis la dernière sauvegarde automatique
-      if (running || !sess.dirty || board.pages === lastSaved) return;
+      if (running || !sess.dirty || board.pages === lastSaved || isHidden()) return; // mode caché : document mis de côté
       running = true;
       try {
         const ids = usedMediaIds(board.pages);
