@@ -1,20 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import { Crop, Minus, Presentation, X } from "lucide-react";
+import { Crop, EyeOff, Minus, Presentation, X } from "lucide-react";
 import { useDraggable } from "../../hooks/useDraggable";
 import { IS_TAURI } from "../../lib/files";
-import { cancelCapture, closeApp, enterHidden, exitHidden, finishCapture, startCapture } from "../../lib/displayMode";
+import { cancelCapture, closeApp, enterHidden, exitHidden, finishCapture, minimizeApp, startCapture } from "../../lib/displayMode";
 import { useModeStore } from "../../store/useModeStore";
 import { DragGrip } from "../FloatingBox/BoxControls";
 
-/** Mode tableau blanc : − (mode caché) et × (fermer), dans le coin haut droit. */
+/** Mode tableau blanc, coin haut droit : Mode caché, − (réduire dans la barre des tâches) et × (fermer). */
 export function WindowButtons() {
   return (
-    <div data-ui className="fixed right-0 top-0 z-50 flex select-none overflow-hidden rounded-bl-xl border-b border-l border-slate-200 bg-white/95 shadow-lg backdrop-blur">
+    <div data-ui className="fixed right-0 top-0 z-50 flex select-none items-center overflow-hidden rounded-bl-xl border-b border-l border-slate-200 bg-white/95 shadow-lg backdrop-blur">
       <button
         type="button"
-        title="Mode caché : voir et utiliser le bureau"
+        title="Mode caché : voir et utiliser le bureau, écrire par-dessus"
         aria-label="Mode caché"
         onClick={() => void enterHidden()}
+        className="flex h-12 w-14 items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200"
+      >
+        <EyeOff size={22} />
+      </button>
+      <button
+        type="button"
+        title="Réduire dans la barre des tâches"
+        aria-label="Réduire"
+        onClick={() => void minimizeApp()}
         className="flex h-12 w-14 items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200"
       >
         <Minus size={24} />

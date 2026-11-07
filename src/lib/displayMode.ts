@@ -104,6 +104,11 @@ function placeCapture(c: NonNullable<ReturnType<typeof useModeStore.getState>["c
   if (board.tool === "select") board.select(id);
 }
 
+/** Bouton − : réduit la fenêtre dans la barre des tâches. */
+export async function minimizeApp() {
+  if (IS_TAURI) await getCurrentWindow().minimize();
+}
+
 /** Bouton × : fermeture normale (avec la question s'il reste des modifications). */
 export async function closeApp() {
   if (IS_TAURI) await getCurrentWindow().close();

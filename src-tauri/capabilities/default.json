@@ -11,6 +11,7 @@
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-always-on-top",
     "core:window:allow-close",
+    "core:window:allow-minimize",
     "opener:default",
     "dialog:default",
     "fs:allow-read-text-file",
