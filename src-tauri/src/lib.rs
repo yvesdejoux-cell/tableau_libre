@@ -198,6 +198,25 @@ fn clean_cache(app: &tauri::AppHandle) {
     }
 }
 
+/// Familles de polices installées sur l'ordinateur, triées et sans doublon.
+#[tauri::command]
+async fn system_fonts() -> Vec<String> {
+    list_system_fonts()
+}
+
+fn list_system_fonts() -> Vec<String> {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    let mut names: Vec<String> = db
+        .faces()
+        .filter_map(|f| f.families.first().map(|(name, _)| name.clone()))
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup();
+    names
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -214,8 +233,19 @@ pub fn run() {
             allow_media_dir,
             media_cache_dir,
             ubz_finish,
-            ubz_open
+            ubz_open,
+            system_fonts
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn lists_installed_fonts() {
+        let fonts = super::list_system_fonts();
+        println!("{} polices, ex. {:?}", fonts.len(), &fonts[..fonts.len().min(8)]);
+        assert!(!fonts.is_empty());
+    }
 }

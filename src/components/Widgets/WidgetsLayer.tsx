@@ -3,6 +3,7 @@ import CompassView from "./CompassView";
 import ProtractorView from "./ProtractorView";
 import RulerView from "./RulerView";
 import ShadeView from "./ShadeView";
+import SpotlightView from "./SpotlightView";
 import SquareView from "./SquareView";
 
 export default function WidgetsLayer() {
@@ -20,6 +21,8 @@ export default function WidgetsLayer() {
             return <ProtractorView key={w.id} w={w} />;
           case "compass":
             return <CompassView key={w.id} w={w} />;
+          case "spotlight":
+            return <SpotlightView key={w.id} w={w} />;
           case "shade":
             return <ShadeView key={w.id} w={w} />;
         }

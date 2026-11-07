@@ -44,11 +44,17 @@ export default function TextEditor() {
 
     // Le curseur reste dans le champ quand on touche un bouton (clavier écran, couleurs…)
     const keepFocus = (e: MouseEvent) => {
-      if (e.target !== el) e.preventDefault();
+      // (sauf dans un autre champ : la recherche de police, par exemple)
+      if (e.target !== el && !(e.target instanceof HTMLInputElement)) e.preventDefault();
     };
     window.addEventListener("mousedown", keepFocus, true);
     return () => window.removeEventListener("mousedown", keepFocus, true);
   }, [id]);
+
+  // Après un choix de police (qui a pu passer par le champ de recherche), la saisie reprend
+  useEffect(() => {
+    ref.current?.focus();
+  }, [editing?.font]);
 
   // La hauteur du champ suit le contenu
   useLayoutEffect(() => {
@@ -56,7 +62,7 @@ export default function TextEditor() {
     if (!el) return;
     el.style.height = "0";
     el.style.height = `${el.scrollHeight}px`;
-  }, [editing?.text, editing?.fontSize, editing?.w, view.s]);
+  }, [editing?.text, editing?.fontSize, editing?.font, editing?.w, view.s]);
 
   if (!editing) return null;
 

@@ -1,5 +1,5 @@
 export type ShapeTool = "line" | "arrow" | "rect" | "ellipse";
-export type Tool = "select" | "pan" | "text" | "pen" | "highlighter" | "eraser" | ShapeTool;
+export type Tool = "select" | "pan" | "text" | "pen" | "highlighter" | "eraser" | "fill" | "stamp" | ShapeTool;
 export type EraserMode = "object" | "pixel";
 export type BackgroundType = "blank" | "black" | "grid" | "seyes" | "lines" | "staff";
 
@@ -9,7 +9,7 @@ export type WidthKey = "pen" | "highlighter" | "eraser" | "shape";
 export const SHAPE_TOOLS: ShapeTool[] = ["line", "arrow", "rect", "ellipse"];
 export const isShapeTool = (t: Tool): t is ShapeTool => (SHAPE_TOOLS as string[]).includes(t);
 export const widthKeyOf = (t: Tool): WidthKey | null =>
-  t === "select" || t === "pan" || t === "text" ? null : isShapeTool(t) ? "shape" : t;
+  t === "select" || t === "pan" || t === "text" || t === "fill" || t === "stamp" ? null : isShapeTool(t) ? "shape" : t;
 
 interface Transform {
   x: number;
@@ -53,6 +53,8 @@ export interface ImageObject extends Transform {
   src: string; // data URL (PNG/JPEG), les SVG sont rastérisés à l'import
   w: number;
   h: number;
+  fillRegion?: true; // zone colorée par l'outil Remplissage : un nouveau remplissage la remplace
+  stamp?: string; // tampon posé (son identifiant) : sert à numéroter les tampons 1, 2, 3 et A, B, C
 }
 
 /** Zone de texte : (x, y) = coin haut-gauche, w = largeur de retour à la ligne (la hauteur suit le contenu). */

@@ -71,7 +71,15 @@ export interface CompassWidget extends Base {
   draw: boolean;
 }
 
-export type Widget = RulerWidget | ShadeWidget | ProtractorWidget | SquareWidget | CompassWidget;
+/** Projecteur : cercle éclairé (centre et rayon en pixels écran), le reste de l'écran est assombri. */
+export interface SpotlightWidget extends Base {
+  type: "spotlight";
+  cx: number;
+  cy: number;
+  r: number;
+}
+
+export type Widget = RulerWidget | ShadeWidget | ProtractorWidget | SquareWidget | CompassWidget | SpotlightWidget;
 
 interface WidgetState {
   widgets: Widget[];
@@ -83,12 +91,14 @@ interface WidgetState {
   toggleProtractor: () => void;
   toggleSquare: () => void;
   toggleCompass: () => void;
+  toggleSpotlight: () => void;
 
   updateRuler: (id: string, patch: Partial<RulerWidget>) => void;
   updateShade: (id: string, patch: Partial<ShadeWidget>) => void;
   updateProtractor: (id: string, patch: Partial<ProtractorWidget>) => void;
   updateSquare: (id: string, patch: Partial<SquareWidget>) => void;
   updateCompass: (id: string, patch: Partial<CompassWidget>) => void;
+  updateSpotlight: (id: string, patch: Partial<SpotlightWidget>) => void;
 
   bringToFront: (id: string) => void;
   setPxPerCm: (v: number) => void;
@@ -169,11 +179,22 @@ export const useWidgetStore = create<WidgetState>((set, get) => {
         draw: true,
       })),
 
+    toggleSpotlight: () =>
+      toggle("spotlight", (id, z) => ({
+        id,
+        z,
+        type: "spotlight",
+        cx: window.innerWidth / 2,
+        cy: window.innerHeight / 2,
+        r: Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.2),
+      })),
+
     updateRuler: patcher<RulerWidget>("ruler"),
     updateShade: patcher<ShadeWidget>("shade"),
     updateProtractor: patcher<ProtractorWidget>("protractor"),
     updateSquare: patcher<SquareWidget>("square"),
     updateCompass: patcher<CompassWidget>("compass"),
+    updateSpotlight: patcher<SpotlightWidget>("spotlight"),
 
     bringToFront: (id) =>
       set((s) => {

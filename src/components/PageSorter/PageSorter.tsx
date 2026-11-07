@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useId, useState } from "react";
 import {
   DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
 } from "@dnd-kit/core";
@@ -91,12 +91,12 @@ function ThumbObject({ o }: { o: BoardObject }) {
   }
 }
 
-const PageThumb = memo(function PageThumb({ page }: { page: Page }) {
+export const PageThumb = memo(function PageThumb({ page }: { page: Page }) {
   const bw = PAGE_W;
   const bh = PAGE_H;
   const scale = THUMB_W / bw;
   const thumbH = Math.round(bh * scale);
-  const maskId = `mask-${page.id}`;
+  const maskId = `mask-${useId().replace(/:/g, "")}`; // unique même si la page est montrée deux fois
 
   const isEraser = (o: BoardObject): o is StrokeObject => o.kind === "stroke" && o.tool === "eraser";
   const erasers = page.objects.filter(isEraser);

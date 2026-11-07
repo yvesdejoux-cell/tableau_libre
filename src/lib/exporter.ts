@@ -4,6 +4,7 @@ import type { BoardObject, Page, VideoObject } from "../types";
 import { drawBackground } from "./backgroundCanvas";
 import { arrowSize, trianglePoints } from "./shapes";
 import { textAttrs } from "./text";
+import { loadFonts } from "./fonts";
 
 /** Limite la taille du rendu (~4000 px de large) pour rester sûr sur tous les moteurs web. */
 export const exportPixelRatio = (w: number) => Math.min(2, 4000 / w);
@@ -126,9 +127,10 @@ function nodeFor(o: Exclude<BoardObject, VideoObject>, images: Map<string, HTMLI
   return img ? new Konva.Image({ ...common, image: img, width: o.w, height: o.h }) : null;
 }
 
-/** Rend une page (fond + objets) sur un canvas de taille w×h × pixelRatio. */
-export async function renderPage(page: Page, w: number, h: number, pixelRatio: number): Promise<HTMLCanvasElement> {
-  const images = await loadImages(page.objects);
+/** Rend les objets seuls (fond transparent) sur un canvas de taille w×h × pixelRatio. */
+export async function renderObjects(objects: BoardObject[], w: number, h: number, pixelRatio: number): Promise<HTMLCanvasElement> {
+  const images = await loadImages(objects);
+  await loadFonts(objects.map((o) => (o.kind === "text" ? o.font : undefined)));
 
   // Stage hors écran : la gomme « pixels » (destination-out) n'agit que sur ce calque,
   // le fond est dessiné séparément et reste intact.
@@ -136,7 +138,7 @@ export async function renderPage(page: Page, w: number, h: number, pixelRatio: n
   const videoLayer = new Konva.Layer({ listening: false }); // sous le dessin, comme à l'écran
   const layer = new Konva.Layer({ listening: false });
   stage.add(videoLayer, layer);
-  for (const o of page.objects) {
+  for (const o of objects) {
     if (o.kind === "video") {
       videoLayer.add(videoNode(o, images));
       continue;
@@ -145,7 +147,14 @@ export async function renderPage(page: Page, w: number, h: number, pixelRatio: n
     if (node) layer.add(node);
   }
   stage.draw();
+  const canvas = stage.toCanvas({ pixelRatio });
+  stage.destroy();
+  return canvas;
+}
 
+/** Rend une page (fond + objets) sur un canvas de taille w×h × pixelRatio. */
+export async function renderPage(page: Page, w: number, h: number, pixelRatio: number): Promise<HTMLCanvasElement> {
+  const drawing = await renderObjects(page.objects, w, h, pixelRatio);
   const out = document.createElement("canvas");
   out.width = Math.round(w * pixelRatio);
   out.height = Math.round(h * pixelRatio);
@@ -156,8 +165,7 @@ export async function renderPage(page: Page, w: number, h: number, pixelRatio: n
   drawBackground(ctx, page.background, w, h);
   ctx.restore();
 
-  ctx.drawImage(stage.toCanvas({ pixelRatio }), 0, 0);
-  stage.destroy();
+  ctx.drawImage(drawing, 0, 0);
   return out;
 }
 

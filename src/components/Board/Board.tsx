@@ -7,13 +7,17 @@ import { findGuide, projectOnGuide, type Segment } from "../../lib/guides";
 import { importImageFiles } from "../../lib/importImage";
 import { importMediaFiles, insertVideoLink } from "../../lib/importVideo";
 import { parseVideoLink } from "../../lib/videoLinks";
+import { preloadBundledFonts } from "../../lib/fonts";
+import { renderObjects } from "../../lib/exporter";
+import { floodRegion, hexToRgb, regionPixels } from "../../lib/floodFill";
+import { stampPng } from "../../lib/stamps";
 import { PlayButtons, VideoBar, VideosLayer, type LiveVideo } from "../Video/VideosLayer";
 import { arrowSize, computeShape, createPreviewNode, trianglePoints, updatePreviewNode, type Pt } from "../../lib/shapes";
 import { MIN_TEXT_W, clampFontSize, newTextBox, textAttrs } from "../../lib/text";
 import { PAGE_H, PAGE_W, type View } from "../../lib/view";
 import { selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import { screenToPage, useViewStore } from "../../store/useViewStore";
-import { isShapeTool, type BoardObject, type ShapeTool, type VideoObject } from "../../types";
+import { isShapeTool, type BoardObject, type ImageObject, type ShapeTool, type VideoObject } from "../../types";
 
 // Les points de start / end des formes et des tracés guidés sont en coordonnées de PAGE.
 type Drawing =
@@ -62,8 +66,34 @@ const viewNow = (): View => {
 };
 const TEXT_ANCHORS = ["top-left", "top-right", "bottom-left", "bottom-right", "middle-left", "middle-right"];
 const ALL_ANCHORS = [...TEXT_ANCHORS, "top-center", "bottom-center"];
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const FILLABLE = ["rect", "ellipse", "triangle"];
+
+/** Pixel (x, y) d'une image chargée est-il opaque ? */
+function opaqueAt(img: HTMLImageElement, x: number, y: number) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(img, -Math.floor(x), -Math.floor(y));
+  return ctx.getImageData(0, 0, 1, 1).data[3] > 0;
+}
+
 const midOf = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const distOf = (a: Pt, b: Pt) => Math.hypot(b.x - a.x, b.y - a.y);
+
+/** Change quand une police finit de charger : le canvas doit alors redessiner les textes. */
+function useFontsVersion() {
+  const [version, bump] = useState(0);
+  useEffect(() => {
+    const onDone = () => bump((n) => n + 1);
+    document.fonts.addEventListener("loadingdone", onDone);
+    void preloadBundledFonts().then(onDone);
+    return () => document.fonts.removeEventListener("loadingdone", onDone);
+  }, []);
+  return version;
+}
 
 /** Charge les images des objets (cache par src) ; `version` change quand une image est prête. */
 function useImages(objects: BoardObject[]) {
@@ -98,6 +128,8 @@ export default function Board() {
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [pinching, setPinching] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const filling = useRef(false);
   const view = useViewStore();
 
   const page = useBoardStore(selectCurrentPage);
@@ -109,9 +141,11 @@ export default function Board() {
   const [liveVideo, setLiveVideo] = useState<LiveVideo | null>(null);
   const videos = useMemo(() => objects.filter((o): o is VideoObject => o.kind === "video"), [objects]);
   const { images, version: imgVersion } = useImages(objects);
+  const fontsVersion = useFontsVersion();
 
   const isSelect = tool === "select";
   const isPan = tool === "pan";
+  const isFill = tool === "fill";
   const selectedObj = objects.find((o) => o.id === selectedId);
 
   // --- Taille du conteneur (la vue « ajustée » se recalcule dans le store)
@@ -161,7 +195,7 @@ export default function Board() {
         : undefined;
     tr.nodes(node ? [node] : []);
     tr.getLayer()?.batchDraw();
-  }, [selectedId, editingId, interactingId, isSelect, objects, view.s, view.x, view.y]);
+  }, [selectedId, editingId, interactingId, isSelect, objects, view.s, view.x, view.y, fontsVersion]);
 
   // --- Raccourcis clavier + collage d'images
   useEffect(() => {
@@ -278,6 +312,142 @@ export default function Board() {
     }
   };
 
+  // Message bref en bas de l'écran
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  /**
+   * Outil Remplissage. Une forme géométrique sans rien dedans reçoit une couleur de fond (elle la garde si
+   * on la déplace). Sinon on remplit au pixel près la zone fermée sous le point : le résultat est une image
+   * placée sous les traits qui la bordent et sous les textes, qui ne font pas frontière.
+   */
+  const fillAt = async (sp: Pt) => {
+    const st = useBoardStore.getState();
+    const page = selectCurrentPage(st);
+    const layer = layerRef.current!;
+    const p = screenToPage(sp);
+    if (p.x < 0 || p.y < 0 || p.x >= PAGE_W || p.y >= PAGE_H) return;
+    const color = st.color;
+    const idx = new Map(page.objects.map((o, i) => [o.id, i]));
+    const boxOf = (id: string): Box | undefined =>
+      layer.getChildren((n) => n.id() === id)[0]?.getClientRect({ relativeTo: layer });
+    const isFillImage = (o: BoardObject): o is ImageObject => o.kind === "image" && !!o.fillRegion;
+    const counts = (o: BoardObject) => !isFillImage(o) && !(o.kind === "stroke" && o.tool === "eraser");
+
+    // Forme géométrique touchée : remplissage « vectoriel » si rien ne se trouve dedans ou dessous
+    const hitNode = stageRef.current!.getIntersection(sp);
+    const hitObj = hitNode ? page.objects.find((o) => o.id === hitNode.id()) : undefined;
+    if (hitObj?.kind === "shape" && FILLABLE.includes(hitObj.shape)) {
+      const box = boxOf(hitObj.id);
+      const clash =
+        box &&
+        page.objects.some((o) => {
+          if (o.id === hitObj.id || !counts(o)) return false;
+          const b = boxOf(o.id);
+          if (!b || !overlaps(box, b)) return false;
+          // Un texte posé par-dessus reste lisible ; un trait ou une forme dedans délimite d'autres zones
+          return o.kind !== "text" || idx.get(o.id)! < idx.get(hitObj.id)!;
+        });
+      if (!clash) {
+        st.updateObject(hitObj.id, { fill: color });
+        return;
+      }
+    }
+
+    // Remplissage déjà posé sous le point : il sera remplacé
+    let old: ImageObject | undefined;
+    for (let i = page.objects.length - 1; i >= 0 && !old; i--) {
+      const o = page.objects[i];
+      if (!isFillImage(o) || o.rotation || o.scaleX !== 1 || o.scaleY !== 1) continue;
+      const img = images.get(o.src);
+      if (!img?.complete || !img.naturalWidth) continue;
+      const lx = ((p.x - o.x) * img.naturalWidth) / o.w;
+      const ly = ((p.y - o.y) * img.naturalHeight) / o.h;
+      if (lx >= 0 && ly >= 0 && lx < img.naturalWidth && ly < img.naturalHeight && opaqueAt(img, lx, ly)) old = o;
+    }
+
+    if (filling.current) return;
+    filling.current = true;
+    try {
+      const borders = page.objects.filter((o) => o !== old && o.kind !== "text");
+      const canvas = await renderObjects(borders, PAGE_W, PAGE_H, 1);
+      const data = canvas.getContext("2d")!.getImageData(0, 0, PAGE_W, PAGE_H).data;
+      const region = floodRegion(data, PAGE_W, PAGE_H, p.x, p.y);
+      if (!region) return;
+      if (region.transparentSeed && region.touchesEdge) {
+        setNotice("Cette zone n'est pas fermée : rien n'a été rempli.");
+        return;
+      }
+      const px = regionPixels(region, PAGE_W, PAGE_H, hexToRgb(color));
+      const out = document.createElement("canvas");
+      out.width = px.w;
+      out.height = px.h;
+      out.getContext("2d")!.putImageData(new ImageData(px.pixels, px.w, px.h), 0, 0);
+
+      // La page a changé pendant le calcul : on n'applique rien
+      const now = useBoardStore.getState();
+      if (selectCurrentPage(now) !== page) return;
+
+      // Sous le premier trait, forme ou texte qui touche la zone ; à la place de l'ancien remplissage sinon
+      const zone: Box = { x: px.x, y: px.y, width: px.w, height: px.h };
+      let at = old ? idx.get(old.id)! : page.objects.length;
+      page.objects.forEach((o, i) => {
+        if (i >= at || !counts(o) || o.kind === "image" || o.kind === "video") return;
+        const b = boxOf(o.id);
+        if (b && overlaps(zone, b)) at = i;
+      });
+      now.insertObject(
+        {
+          id: nanoid(),
+          kind: "image",
+          src: out.toDataURL("image/png"),
+          x: px.x,
+          y: px.y,
+          w: px.w,
+          h: px.h,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+          fillRegion: true,
+        },
+        at,
+        old?.id
+      );
+    } finally {
+      filling.current = false;
+    }
+  };
+
+  /** Outil Tampon : pose le tampon choisi, centré sous le point. Numéros et lettres se suivent sur la page. */
+  const stampAt = async (sp: Pt) => {
+    const st = useBoardStore.getState();
+    const page = selectCurrentPage(st);
+    const p = screenToPage(sp);
+    if (p.x < 0 || p.y < 0 || p.x >= PAGE_W || p.y >= PAGE_H) return;
+    const id = st.stamp;
+    const n = page.objects.filter((o) => o.kind === "image" && o.stamp === id).length + 1;
+    const size = st.stampSize;
+    const src = await stampPng(id, n);
+    const now = useBoardStore.getState();
+    if (now.currentPageId !== page.id) return;
+    now.addObject({
+      id: nanoid(),
+      kind: "image",
+      src,
+      x: p.x - size / 2,
+      y: p.y - size / 2,
+      w: size,
+      h: size,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      stamp: id,
+    });
+  };
+
   /** Début d'un geste à deux doigts : le trait en cours est abandonné. */
   const beginPinch = (e: React.PointerEvent<HTMLDivElement>) => {
     abortDrawing();
@@ -332,6 +502,15 @@ export default function Board() {
     if (mouse && e.button !== 0) return;
     if (drawing.current) return; // un seul pointeur actif à la fois
 
+    if (t === "fill") {
+      void fillAt(sp);
+      return;
+    }
+    if (t === "stamp") {
+      void stampAt(sp);
+      return;
+    }
+
     // Texte : sur une zone existante on la modifie, ailleurs on en crée une
     if (t === "text") {
       const hitNode = stageRef.current!.getIntersection(sp);
@@ -345,6 +524,7 @@ export default function Board() {
           text: "",
           ...newTextBox(screenToPage(sp), st.textSize),
           fontSize: st.textSize,
+          ...(st.textFont ? { font: st.textFont } : {}),
           color: st.color,
           scaleX: 1,
           scaleY: 1,
@@ -666,7 +846,7 @@ export default function Board() {
         lineJoin: "round" as const,
       };
       // Intérieur saisissable uniquement en mode Sélection
-      const hitFill = isSelect ? "transparent" : undefined;
+      const hitFill = isSelect || isFill ? "transparent" : undefined;
 
       switch (o.shape) {
         case "line":
@@ -694,7 +874,7 @@ export default function Board() {
     if (o.kind === "text") {
       return (
         <KText
-          key={o.id}
+          key={`${o.id}-${fontsVersion}`} // recréé quand une police arrive : Konva garde sinon l'ancienne mesure
           {...c}
           {...textAttrs(o)}
           visible={o.id !== editingId} // pendant l'édition, c'est le champ de saisie qui s'affiche
@@ -750,7 +930,7 @@ export default function Board() {
   // Les éléments ne sont recalculés que si le contenu, le mode ou le zoom changent
   // (un simple déplacement de la page ne les touche pas).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const elements = useMemo(() => objects.map(renderObject), [objects, isSelect, pinching, editingId, view.s, imgVersion]);
+  const elements = useMemo(() => objects.map(renderObject), [objects, isSelect, isFill, pinching, editingId, view.s, imgVersion, fontsVersion]);
 
   return (
     <div
@@ -832,6 +1012,12 @@ export default function Board() {
       </Stage>
 
       <PlayButtons videos={videos} view={view} live={liveVideo} interactingId={interactingId} />
+
+      {notice && (
+        <div className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-slate-900/90 px-4 py-2 text-sm text-white shadow-lg">
+          {notice}
+        </div>
+      )}
 
       {isSelect && selectedObj?.kind === "video" && interactingId !== selectedObj.id && (
         <VideoBar o={selectedObj} view={view} live={liveVideo} />

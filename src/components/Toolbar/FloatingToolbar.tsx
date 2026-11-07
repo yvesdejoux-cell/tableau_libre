@@ -1,16 +1,20 @@
 import { useRef, useState, type ReactNode } from "react";
 import {
-  Circle, Clapperboard, DraftingCompass, Eraser, EyeOff, Gauge, Hand, Highlighter,
+  Circle, Clapperboard, DraftingCompass, Eraser, EyeOff, Flashlight, Gauge, Hand, Highlighter, PaintBucket, Stamp,
   ImagePlus, Link2, MousePointer2, MoveUpRight, Pen, Redo2, Ruler, Shapes, Slash, Square, Trash2, Type, Undo2,
 } from "lucide-react";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 import VideoLinkDialog from "../Video/VideoLinkDialog";
+import FontPicker from "./FontPicker";
+import StampPicker from "./StampPicker";
+import { STAMPS, stampUrl } from "../../lib/stamps";
+import { fontLabel } from "../../lib/fonts";
 import { useDraggable } from "../../hooks/useDraggable";
 import { presets } from "../../lib/defaults";
 import { importImageFiles } from "../../lib/importImage";
 import { IS_TAURI } from "../../lib/files";
 import { MEDIA_ACCEPT, importMediaFiles, pickAndImportMedia } from "../../lib/importVideo";
-import { TEXT_SIZES } from "../../lib/text";
+import { TEXT_SIZES, textFont } from "../../lib/text";
 import { selectActiveText, selectColorTarget, selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import { useViewStore } from "../../store/useViewStore";
 import { useWidgetStore } from "../../store/useWidgetStore";
@@ -64,6 +68,8 @@ export default function FloatingToolbar() {
   const fileRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [fontAnchor, setFontAnchor] = useState<DOMRect | null>(null);
+  const [stampAnchor, setStampAnchor] = useState<DOMRect | null>(null);
 
   const s = useBoardStore();
   const hasObjects = useBoardStore((st) => selectCurrentPage(st).objects.length > 0);
@@ -74,6 +80,7 @@ export default function FloatingToolbar() {
   const colorTarget = useBoardStore(selectColorTarget);
   const shownColor = colorTarget?.color ?? s.color;
   const shownSize = activeText?.fontSize ?? s.textSize;
+  const shownFont = activeText ? activeText.font : s.textFont;
 
   const scale = useViewStore((st) => st.s);
   // Épaisseur à l'écran ; si la plus grande (`top`) ne tient pas dans le bouton, toutes sont réduites d'autant
@@ -84,6 +91,8 @@ export default function FloatingToolbar() {
   const squareOn = useWidgetStore((st) => st.widgets.some((w) => w.type === "square"));
   const protractorOn = useWidgetStore((st) => st.widgets.some((w) => w.type === "protractor"));
   const compassOn = useWidgetStore((st) => st.widgets.some((w) => w.type === "compass"));
+  const spotlightOn = useWidgetStore((st) => st.widgets.some((w) => w.type === "spotlight"));
+  const toggleSpotlight = useWidgetStore((st) => st.toggleSpotlight);
   const toggleRuler = useWidgetStore((st) => st.toggleRuler);
   const toggleShade = useWidgetStore((st) => st.toggleShade);
   const toggleSquare = useWidgetStore((st) => st.toggleSquare);
@@ -136,6 +145,43 @@ export default function FloatingToolbar() {
             <Shapes size={24} />
           </ToolButton>
 
+          <ToolButton label="Remplissage" active={s.tool === "fill"} onClick={() => s.setTool("fill")}>
+            <PaintBucket size={24} />
+          </ToolButton>
+
+          <ToolButton label="Tampon" active={s.tool === "stamp"} onClick={() => s.setTool("stamp")}>
+            <Stamp size={24} />
+          </ToolButton>
+
+          {s.tool === "stamp" && (
+            <button
+              type="button"
+              data-stamp-button
+              title={`Choisir le tampon (${STAMPS.find((x) => x.id === s.stamp)?.label})`}
+              aria-label="Choisir le tampon"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setStampAnchor((cur) => (cur ? null : r));
+              }}
+              className={`mt-1 flex h-12 w-full items-center justify-center rounded-lg ${stampAnchor ? "bg-blue-100" : "bg-slate-50 hover:bg-slate-100"}`}
+            >
+              <img src={stampUrl(s.stamp)} alt="" className="h-9 w-9" draggable={false} />
+            </button>
+          )}
+          {s.tool === "stamp" && stampAnchor && (
+            <StampPicker
+              anchor={stampAnchor}
+              value={s.stamp}
+              size={s.stampSize}
+              onPick={(id) => {
+                s.setStamp(id);
+                setStampAnchor(null);
+              }}
+              onSize={s.setStampSize}
+              onClose={() => setStampAnchor(null)}
+            />
+          )}
+
           {s.tool === "eraser" && (
             <div className="flex w-full flex-col gap-1 pt-1">
               {(["object", "pixel"] as const).map((m) => (
@@ -178,7 +224,7 @@ export default function FloatingToolbar() {
           <hr className="my-1 w-full border-slate-200" />
 
           {/* Couleurs */}
-          {(textControls || colorTarget || (s.tool !== "select" && s.tool !== "pan" && s.tool !== "eraser")) && (
+          {(textControls || colorTarget || (s.tool !== "select" && s.tool !== "pan" && s.tool !== "eraser" && s.tool !== "stamp")) && (
             <div data-text-ui className="flex w-full flex-col items-center">
               <div className="grid grid-cols-2 gap-1.5">
                 {COLORS.map((c) => (
@@ -219,6 +265,40 @@ export default function FloatingToolbar() {
                 </button>
               ))}
             </div>
+          )}
+
+          {/* Police */}
+          {textControls && (
+            <button
+              type="button"
+              data-text-ui
+              data-font-button
+              title={`Police : ${fontLabel(shownFont)}`}
+              aria-label={`Police : ${fontLabel(shownFont)}`}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setFontAnchor((cur) => (cur ? null : r));
+              }}
+              className={`mt-1 flex h-10 w-full flex-col items-center justify-center rounded-lg leading-none ${
+                fontAnchor ? "bg-blue-100 text-blue-800" : "text-slate-800 hover:bg-slate-100"
+              }`}
+            >
+              <span className="text-lg" style={{ fontFamily: textFont(shownFont) }}>
+                Aa
+              </span>
+              <span className="w-full truncate px-0.5 text-[9px] text-slate-500">{fontLabel(shownFont)}</span>
+            </button>
+          )}
+          {textControls && fontAnchor && (
+            <FontPicker
+              value={shownFont}
+              anchor={fontAnchor}
+              onPick={(f) => {
+                s.setTextFont(f);
+                setFontAnchor(null);
+              }}
+              onClose={() => setFontAnchor(null)}
+            />
           )}
 
           {/* Épaisseurs */}
@@ -263,6 +343,9 @@ export default function FloatingToolbar() {
           </ToolButton>
           <ToolButton label="Rideau" active={shadeOn} onClick={toggleShade}>
             <EyeOff size={22} />
+          </ToolButton>
+          <ToolButton label="Projecteur" active={spotlightOn} onClick={toggleSpotlight}>
+            <Flashlight size={22} />
           </ToolButton>
 
           <ToolButton label="Importer une image" onClick={() => fileRef.current?.click()}>

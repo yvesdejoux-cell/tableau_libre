@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { nanoid } from "nanoid";
 import { baseWidths } from "../lib/defaults";
 import { DEFAULT_TEXT_SIZE } from "../lib/text";
+import { DEFAULT_STAMP_SIZE, type StampId } from "../lib/stamps";
 import type { BackgroundType, BoardObject, EraserMode, Page, ShapeObject, TextObject, Tool, WidthKey } from "../types";
 import { fitView } from "../lib/view";
 import { useWidgetStore } from "./useWidgetStore";
@@ -24,6 +25,9 @@ interface BoardState extends Snapshot {
   widths: Record<WidthKey, number>;
   selectedId: string | null;
   textSize: number;
+  textFont: string | undefined; // absent : police par défaut
+  stamp: StampId;
+  stampSize: number;
 
   // Édition de texte : le contenu est écrit dans la page au fil de la frappe (enregistrement et
   // récupération le voient), et toute l'édition ne compte que pour un point d'historique.
@@ -40,6 +44,9 @@ interface BoardState extends Snapshot {
   setWidth: (key: WidthKey, w: number) => void;
   applyDefaultWidths: () => void;
   setTextSize: (n: number) => void;
+  setTextFont: (font: string | undefined) => void;
+  setStamp: (id: StampId) => void;
+  setStampSize: (n: number) => void;
   select: (id: string | null) => void;
 
   startNewText: (o: TextObject) => void;
@@ -49,6 +56,8 @@ interface BoardState extends Snapshot {
 
   checkpoint: () => void;
   addObject: (o: BoardObject) => void;
+  /** Ajoute `o` à la position `index` (ordre d'affichage), en remplaçant éventuellement l'objet `replaceId`. */
+  insertObject: (o: BoardObject, index: number, replaceId?: string) => void;
   removeObject: (id: string, record?: boolean) => void;
   updateObject: (id: string, patch: Partial<BoardObject>) => void;
   clear: () => void;
@@ -109,6 +118,9 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   widths: { ...initialBase },
   selectedId: null,
   textSize: DEFAULT_TEXT_SIZE,
+  textFont: undefined,
+  stamp: "star",
+  stampSize: DEFAULT_STAMP_SIZE,
   editingId: null,
   editBase: null,
   interactingId: null,
@@ -130,6 +142,15 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     if (target && s.editingId) s.patchEditedText({ fontSize: textSize });
     else if (target) s.updateObject(target.id, { fontSize: textSize });
   },
+  setTextFont: (textFont) => {
+    const s = get();
+    const target = selectActiveText(s);
+    set({ textFont });
+    if (target && s.editingId) s.patchEditedText({ font: textFont });
+    else if (target) s.updateObject(target.id, { font: textFont });
+  },
+  setStamp: (stamp) => set({ stamp }),
+  setStampSize: (stampSize) => set({ stampSize }),
   setWidth: (key, w) => set((s) => ({ widths: { ...s.widths, [key]: w } })),
   applyDefaultWidths: () => {
     const b = defaultWidths();
@@ -149,7 +170,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     set((s) => {
       const o = selectCurrentPage(s).objects.find((x) => x.id === id);
       if (o?.kind !== "text") return s;
-      return { editBase: snap(s), editingId: id, color: o.color, textSize: o.fontSize };
+      return { editBase: snap(s), editingId: id, color: o.color, textSize: o.fontSize, textFont: o.font };
     }),
 
   patchEditedText: (patch) =>
@@ -192,6 +213,17 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       past: pushPast(s),
       future: [],
       pages: mapCurrent(s, (p) => ({ ...p, objects: [...p.objects, o] })),
+    })),
+
+  insertObject: (o, index, replaceId) =>
+    set((s) => ({
+      past: pushPast(s),
+      future: [],
+      pages: mapCurrent(s, (p) => {
+        const objects = p.objects.slice();
+        objects.splice(Math.max(0, Math.min(index, objects.length)), 0, o);
+        return { ...p, objects: replaceId ? objects.filter((x) => x.id !== replaceId) : objects };
+      }),
     })),
 
   removeObject: (id, record = true) =>

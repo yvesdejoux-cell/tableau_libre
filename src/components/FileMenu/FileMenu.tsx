@@ -7,6 +7,8 @@ import { exportPdf, exportPng, newSession, openSession, saveSession } from "../.
 import { toggleFullscreen } from "../../lib/windowing";
 import { useSessionStore } from "../../store/useSessionStore";
 import CalibrationDialog from "../Calibration/CalibrationDialog";
+import ExportPdfDialog from "./ExportPdfDialog";
+import { useBoardStore } from "../../store/useBoardStore";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 
 const MENU_W = 288;
@@ -29,6 +31,7 @@ function Item(props: { icon: ReactNode; label: string; hint?: string; disabled?:
 export default function FileMenu() {
   const [open, setOpen] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
+  const [pdfOpen, setPdfOpen] = useState(false);
   const drag = useDraggable("bouton-fichier", (w) => ({ x: window.innerWidth - w - 16, y: 16 }));
   const name = useSessionStore((s) => s.name);
   const dirty = useSessionStore((s) => s.dirty);
@@ -95,7 +98,17 @@ export default function FileMenu() {
             <Item icon={<Save size={20} />} label="Enregistrer" hint="Ctrl+S" onClick={run(() => saveSession(false))} />
             <Item icon={<SaveAll size={20} />} label="Enregistrer sous…" hint="Ctrl+Maj+S" onClick={run(() => saveSession(true))} />
             <hr className="my-1 border-slate-200" />
-            <Item icon={<FileDown size={20} />} label="Exporter en PDF" disabled={!!busy} onClick={run(exportPdf)} />
+            <Item
+              icon={<FileDown size={20} />}
+              label="Exporter en PDF…"
+              disabled={!!busy}
+              onClick={() => {
+                setOpen(false);
+                // Une seule feuille : rien à choisir
+                if (useBoardStore.getState().pages.length > 1) setPdfOpen(true);
+                else void exportPdf();
+              }}
+            />
             <Item icon={<ImageDown size={20} />} label="Exporter en PNG" disabled={!!busy} onClick={run(exportPng)} />
             <hr className="my-1 border-slate-200" />
             <Item icon={<Maximize size={20} />} label="Plein écran" hint="F11" onClick={run(toggleFullscreen)} />
@@ -112,6 +125,15 @@ export default function FileMenu() {
       )}
 
       {calibrating && <CalibrationDialog onClose={() => setCalibrating(false)} />}
+      {pdfOpen && (
+        <ExportPdfDialog
+          onClose={() => setPdfOpen(false)}
+          onExport={(pages) => {
+            setPdfOpen(false);
+            void exportPdf(pages);
+          }}
+        />
+      )}
     </>
   );
 }

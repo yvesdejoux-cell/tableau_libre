@@ -3,6 +3,7 @@ import { useBoardStore } from "../store/useBoardStore";
 import { useSessionStore } from "../store/useSessionStore";
 import { APP_NAME } from "./app";
 import { buildPdf, canvasToPng, exportPixelRatio, renderPage } from "./exporter";
+import type { Page } from "../types";
 import { IS_TAURI, basename, chooseOpenPath, chooseSavePath, confirmChoice, confirmDiscard, openBinaryFile, readFileBlob, saveFile, showError, showInfo } from "./files";
 import { isGwb } from "./gwb";
 import { loadGwbFile } from "./importGwb";
@@ -157,8 +158,8 @@ export async function saveSession(saveAs = false): Promise<boolean> {
   }
 }
 
-export async function exportPdf() {
-  const { pages } = useBoardStore.getState();
+/** Exporte les feuilles données (toutes par défaut), dans l'ordre du document. */
+export async function exportPdf(pages: Page[] = useBoardStore.getState().pages) {
   const { name, setBusy } = useSessionStore.getState();
   const w = PAGE_W;
   const h = PAGE_H;
