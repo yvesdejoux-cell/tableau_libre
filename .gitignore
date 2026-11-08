@@ -26,3 +26,7 @@ dist-ssr
 # Suivi et réglages locaux
 AVANCEMENT.md
 .claude
+
+# Tests Playwright
+/test-results/
+/playwright-report/
