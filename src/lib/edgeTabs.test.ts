@@ -22,4 +22,11 @@ describe("stackEdgeTabs", () => {
     expect(r.b).toBe(768 - EDGE_TAB_H);
     expect(r.b - r.a).toBeGreaterThanOrEqual(EDGE_TAB_H);
   });
+
+  it("descend les repères du bord droit sous les boutons de fenêtre", () => {
+    const r = stackEdgeTabs([{ id: "a", side: "right", y: 10 }, { id: "b", side: "right", y: 12 }, { id: "c", side: "left", y: 10 }], 768, 53);
+    expect(r.a).toBe(53);
+    expect(r.b - r.a).toBeGreaterThanOrEqual(EDGE_TAB_H);
+    expect(r.c).toBe(10);
+  });
 });

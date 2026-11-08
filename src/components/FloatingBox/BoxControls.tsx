@@ -2,7 +2,8 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, GripHorizontal, GripVertical } from "lucide-react";
 import { create } from "zustand";
 import type { Draggable } from "../../hooks/useDraggable";
-import { EDGE_TAB_H, stackEdgeTabs, type EdgeTabPlace } from "../../lib/edgeTabs";
+import { EDGE_TAB_H, stackEdgeTabs, WINDOW_BUTTONS_BOTTOM, type EdgeTabPlace } from "../../lib/edgeTabs";
+import { useModeStore } from "../../store/useModeStore";
 
 const HOVER = "hover:bg-slate-500/10";
 
@@ -58,7 +59,9 @@ export function EdgeTab(props: { drag: Draggable; id: string; name: string; icon
       });
   }, [collapsed, id, side, pos.y]);
 
-  const y = useEdgeTabs((s) => stackEdgeTabs(Object.values(s.tabs), window.innerHeight)[id]);
+  // Hors mode caché, les boutons de fenêtre occupent le coin haut droit
+  const rightTop = useModeStore((s) => (s.mode === "hidden" ? 0 : WINDOW_BUTTONS_BOTTOM));
+  const y = useEdgeTabs((s) => stackEdgeTabs(Object.values(s.tabs), window.innerHeight, rightTop)[id]);
   if (!collapsed) return null;
 
   return (
