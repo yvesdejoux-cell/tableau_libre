@@ -247,15 +247,74 @@ type PassthroughState = Arc<Mutex<Passthrough>>;
 
 /// Active ou non les clics traversants ; hors des zones données, la fenêtre laisse passer la souris.
 #[tauri::command]
-fn set_passthrough(state: tauri::State<PassthroughState>, enabled: bool, rects: Vec<[f64; 4]>) {
+fn set_passthrough(
+    window: tauri::WebviewWindow,
+    state: tauri::State<PassthroughState>,
+    enabled: bool,
+    rects: Vec<[f64; 4]>,
+) {
+    #[cfg(target_os = "linux")]
+    set_input_shape(&window, enabled.then(|| rects.clone()));
+    #[cfg(not(target_os = "linux"))]
+    let _ = window;
     if let Ok(mut p) = state.lock() {
         p.enabled = enabled;
         p.rects = rects;
     }
 }
 
-/// Une fenêtre ne peut pas laisser passer les clics sur une partie seulement d'elle-même :
+/// Linux : GTK sait limiter les clics d'une fenêtre à une région (forme d'entrée), sous X11 comme
+/// sous Wayland. On lui donne les boîtes d'outils ; ailleurs, les clics vont à l'application du dessous.
+/// (Suivre le pointeur ne marche pas sous Wayland : sa position y est toujours (0, 0).)
+#[cfg(target_os = "linux")]
+fn set_input_shape(window: &tauri::WebviewWindow, rects: Option<Vec<[f64; 4]>>) {
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        use gtk::prelude::WidgetExt;
+        let Ok(gw) = w.gtk_window() else { return };
+        match rects {
+            Some(rects) => {
+                let region = gtk::cairo::Region::create();
+                for r in rects {
+                    let x = r[0].floor() as i32;
+                    let y = r[1].floor() as i32;
+                    let rect = gtk::cairo::RectangleInt::new(
+                        x,
+                        y,
+                        (r[0] + r[2]).ceil() as i32 - x,
+                        (r[1] + r[3]).ceil() as i32 - y,
+                    );
+                    let _ = region.union_rectangle(&rect);
+                }
+                gw.input_shape_combine_region(Some(&region));
+            }
+            None => gw.input_shape_combine_region(None),
+        }
+    });
+}
+
+/// Fenêtre du mode caché : au premier plan. Linux : GNOME (Wayland) peint un fond noir derrière une
+/// fenêtre en plein écran, même transparente ; on passe donc en fenêtre agrandie sans barre de titre.
+#[tauri::command]
+fn set_hidden_window(window: tauri::WebviewWindow, hidden: bool) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        if hidden {
+            window.set_decorations(false).map_err(|e| e.to_string())?;
+            window.set_fullscreen(false).map_err(|e| e.to_string())?;
+            window.unmaximize().map_err(|e| e.to_string())?;
+            window.maximize().map_err(|e| e.to_string())?;
+        } else {
+            window.set_decorations(true).map_err(|e| e.to_string())?;
+            window.set_fullscreen(true).map_err(|e| e.to_string())?;
+        }
+    }
+    window.set_always_on_top(hidden).map_err(|e| e.to_string())
+}
+
+/// Windows : une fenêtre ne peut pas laisser passer les clics sur une partie seulement d'elle-même ;
 /// on suit le pointeur et on bascule selon qu'il est sur une boîte d'outils ou non.
+#[cfg(not(target_os = "linux"))]
 fn passthrough_loop(app: tauri::AppHandle, state: PassthroughState) {
     let mut ignoring = false;
     loop {
@@ -268,7 +327,7 @@ fn passthrough_loop(app: tauri::AppHandle, state: PassthroughState) {
                     let y = (c.y - i.y as f64) / s;
                     !p.rects.iter().any(|r| x >= r[0] && y >= r[1] && x <= r[0] + r[2] && y <= r[1] + r[3])
                 }
-                _ => false, // position du pointeur inconnue (Wayland) : la fenêtre garde les clics
+                _ => false, // position du pointeur inconnue : la fenêtre garde les clics
             },
             _ => false,
         };
@@ -336,8 +395,13 @@ pub fn run() {
             std::thread::spawn(move || clean_cache(&handle));
             let state = PassthroughState::default();
             app.manage(state.clone());
-            let handle = app.handle().clone();
-            std::thread::spawn(move || passthrough_loop(handle, state));
+            #[cfg(not(target_os = "linux"))]
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || passthrough_loop(handle, state));
+            }
+            #[cfg(target_os = "linux")]
+            drop(state); // Linux : forme d'entrée GTK, voir `set_input_shape`
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -348,6 +412,7 @@ pub fn run() {
             ubz_open,
             system_fonts,
             set_passthrough,
+            set_hidden_window,
             capture_screen,
             local_server
         ])

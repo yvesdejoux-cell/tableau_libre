@@ -28,8 +28,6 @@ interface Stash {
 
 let stash: Stash | null = null;
 
-const win = () => (IS_TAURI ? getCurrentWindow() : null);
-
 export async function enterHidden() {
   const mode = useModeStore.getState();
   if (mode.mode === "hidden") return;
@@ -58,7 +56,7 @@ export async function enterHidden() {
   });
   useModeStore.setState({ mode: "hidden", swapping: false, capture: null, shot: null });
   useViewStore.getState().fit();
-  await win()?.setAlwaysOnTop(true).catch(() => {});
+  if (IS_TAURI) await invoke("set_hidden_window", { hidden: true }).catch(() => {});
 }
 
 export async function exitHidden() {
@@ -83,7 +81,7 @@ export async function exitHidden() {
   useModeStore.setState({ mode: "board", swapping: false, capture: null, shot: null, uiHidden: false });
   if (IS_TAURI) {
     await invoke("set_passthrough", { enabled: false, rects: [] }).catch(() => {});
-    await win()?.setAlwaysOnTop(false).catch(() => {});
+    await invoke("set_hidden_window", { hidden: false }).catch(() => {});
   }
   if (capture) placeCapture(capture);
 }
