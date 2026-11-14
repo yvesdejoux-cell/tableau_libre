@@ -23,6 +23,11 @@ if (import.meta.env.DEV) {
   });
 }
 
+// Version web : après une première visite, le tableau s'ouvre sans connexion (web/sw.js)
+if (import.meta.env.MODE === "web" && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => void navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
+
 // Linux : l'adresse du serveur local doit être connue avant de donner un média du disque à un lecteur
 void localServerReady().then(() =>
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

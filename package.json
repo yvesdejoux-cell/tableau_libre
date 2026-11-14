@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:web": "tsc && vite build --mode web",
+    "preview:web": "vite preview --mode web --outDir dist-web --port 4173 --strictPort",
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",

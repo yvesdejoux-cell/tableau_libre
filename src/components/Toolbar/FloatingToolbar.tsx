@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Circle, Clapperboard, DraftingCompass, Eraser, EyeOff, Flashlight, Gauge, Hand, Highlighter, PaintBucket, Stamp,
+  Blinds, ChevronDown, ChevronUp, Circle, Clapperboard, DraftingCompass, Eraser, Flashlight, Gauge, Hand, Highlighter, PaintBucket, Stamp,
   ImagePlus, Link2, MousePointer2, MoveUpRight, Pen, Redo2, Ruler, Shapes, Slash, Square, Trash2, Type, Undo2,
 } from "lucide-react";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
@@ -42,16 +42,18 @@ function ToolButton(props: {
   onClick: () => void;
   children: ReactNode;
   disabled?: boolean;
+  shortcut?: string; // touche du clavier, rappelée dans l'infobulle
 }) {
   return (
     <button
       type="button"
-      title={props.label}
+      title={props.shortcut ? `${props.label} (${props.shortcut})` : props.label}
       aria-label={props.label}
+      aria-pressed={props.active}
       disabled={props.disabled}
       onClick={props.onClick}
-      className={`flex h-12 w-12 items-center justify-center rounded-xl transition disabled:opacity-30 ${
-        props.active ? "bg-blue-600 text-white shadow" : "text-slate-700 hover:bg-slate-100 active:bg-slate-200"
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-30 ${
+        props.active ? "bg-blue-600 text-white shadow-sm shadow-blue-600/40" : "text-slate-700 hover:bg-slate-100 active:bg-slate-200"
       }`}
     >
       {props.children}
@@ -93,13 +95,35 @@ export default function FloatingToolbar() {
   const toggleProtractor = useWidgetStore((st) => st.toggleProtractor);
   const toggleCompass = useWidgetStore((st) => st.toggleCompass);
 
+  // Petite fenêtre : la barre défile, sans barre de défilement ; un repère signale les outils cachés
+  const [more, setMore] = useState({ up: false, down: false });
+  const box = drag.box;
+  const measure = () => {
+    if (!box) return;
+    const up = box.scrollTop > 4;
+    const down = box.scrollTop + box.clientHeight < box.scrollHeight - 4;
+    setMore((m) => (m.up === up && m.down === down ? m : { up, down }));
+  };
+  useLayoutEffect(measure); // le contenu change avec l'outil choisi
+  useLayoutEffect(() => {
+    if (!box) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    box.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      box.removeEventListener("scroll", measure);
+    };
+  }, [box]);
+  const scrollBy = (dir: 1 | -1) => box?.scrollBy({ top: dir * box.clientHeight * 0.7, behavior: "smooth" });
+
   return (
     <>
     <EdgeTab drag={drag} id="outils" name="la barre d'outils" icon={<Pen size={20} />} />
     <div
       {...drag.boxProps}
       data-ui
-      className="fixed z-50 w-[72px] select-none overflow-y-auto overflow-x-hidden rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-xl backdrop-blur"
+      className="fixed z-50 w-[80px] select-none overflow-y-auto overflow-x-hidden rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-xl backdrop-blur"
       style={{
         ...drag.boxProps.style,
         maxHeight: `calc(100vh - ${drag.pos.y}px - 12px)`,
@@ -107,40 +131,46 @@ export default function FloatingToolbar() {
         scrollbarWidth: "none", // une barre de défilement mangerait la largeur des boutons
       }}
     >
-      {/* Poignée de déplacement + bouton pour rentrer la barre */}
-      <div className="flex flex-col items-center">
+      {/* Poignée de déplacement + bouton pour rentrer la barre : toujours atteignables, même barre défilée */}
+      <div className="sticky -top-1.5 z-10 -mx-1.5 -mt-1.5 flex flex-col items-center rounded-t-2xl bg-white px-1.5 pt-1.5">
         <DragGrip handlers={drag.handlers} className="h-8 w-full" />
         <RetractButton drag={drag} name="la barre d'outils" className="h-8 w-full" />
+        {more.up && (
+          <button type="button" tabIndex={-1} aria-label="Outils précédents" title="Outils précédents" onClick={() => scrollBy(-1)} className="tl-more absolute inset-x-0 top-full flex h-6 items-start justify-center bg-gradient-to-b from-white to-transparent text-slate-500">
+            <ChevronUp size={16} />
+          </button>
+        )}
       </div>
 
         <div className="mt-1 flex flex-col items-center gap-1">
-          <ToolButton label="Sélection" active={s.tool === "select"} onClick={() => s.setTool("select")}>
+          <ToolButton label="Sélection" shortcut="V" active={s.tool === "select"} onClick={() => s.setTool("select")}>
             <MousePointer2 size={24} />
           </ToolButton>
-          <ToolButton label="Déplacer la page" active={s.tool === "pan"} onClick={() => s.setTool("pan")}>
+          <ToolButton label="Déplacer la page" shortcut="M, ou Espace maintenu" active={s.tool === "pan"} onClick={() => s.setTool("pan")}>
             <Hand size={24} />
           </ToolButton>
-          <ToolButton label="Texte" active={s.tool === "text"} onClick={() => s.setTool("text")}>
+          <ToolButton label="Texte" shortcut="T" active={s.tool === "text"} onClick={() => s.setTool("text")}>
             <Type size={24} />
           </ToolButton>
-          <ToolButton label="Stylo" active={s.tool === "pen"} onClick={() => s.setTool("pen")}>
+          <ToolButton label="Stylo" shortcut="S" active={s.tool === "pen"} onClick={() => s.setTool("pen")}>
             <Pen size={24} />
           </ToolButton>
-          <ToolButton label="Surligneur" active={s.tool === "highlighter"} onClick={() => s.setTool("highlighter")}>
+          <ToolButton label="Surligneur" shortcut="F" active={s.tool === "highlighter"} onClick={() => s.setTool("highlighter")}>
             <Highlighter size={24} />
           </ToolButton>
-          <ToolButton label="Gomme" active={s.tool === "eraser"} onClick={() => s.setTool("eraser")}>
+          <ToolButton label="Gomme" shortcut="G" active={s.tool === "eraser"} onClick={() => s.setTool("eraser")}>
             <Eraser size={24} />
           </ToolButton>
           <ToolButton
             label="Formes"
+            shortcut="R"
             active={shapeActive}
             onClick={() => s.setTool(shapeActive ? s.tool : lastShape)}
           >
             <Shapes size={24} />
           </ToolButton>
 
-          <ToolButton label="Remplissage" active={s.tool === "fill"} onClick={() => s.setTool("fill")}>
+          <ToolButton label="Remplissage" shortcut="P" active={s.tool === "fill"} onClick={() => s.setTool("fill")}>
             <PaintBucket size={24} />
           </ToolButton>
 
@@ -195,7 +225,7 @@ export default function FloatingToolbar() {
           )}
 
           {shapeActive && (
-            <div className="grid grid-cols-2 gap-1 pt-1">
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
               {SHAPE_TOOLS.map((sh) => (
                 <button
                   key={sh}
@@ -206,7 +236,7 @@ export default function FloatingToolbar() {
                     setLastShape(sh);
                     s.setTool(sh);
                   }}
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                  className={`flex h-[30px] w-[30px] items-center justify-center rounded-lg ${
                     s.tool === sh ? "bg-blue-100 text-blue-700" : "text-slate-600 hover:bg-slate-100"
                   }`}
                 >
@@ -228,7 +258,7 @@ export default function FloatingToolbar() {
                     type="button"
                     aria-label={`Couleur ${c}`}
                     onClick={() => s.setColor(c)}
-                    className={`h-8 w-8 rounded-full border ${
+                    className={`h-[30px] w-[30px] rounded-full border ${
                       shownColor === c ? "ring-2 ring-blue-600 ring-offset-1" : "border-slate-300"
                     }`}
                     style={{ backgroundColor: c }}
@@ -251,7 +281,7 @@ export default function FloatingToolbar() {
                   type="button"
                   aria-label={`Épaisseur ${w}`}
                   onClick={() => s.setWidth(widthKey, w)}
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                  className={`flex h-[30px] w-[30px] items-center justify-center rounded-lg ${
                     s.widths[widthKey] === w ? "bg-blue-100" : "hover:bg-slate-100"
                   }`}
                 >
@@ -283,7 +313,7 @@ export default function FloatingToolbar() {
             <DraftingCompass size={22} />
           </ToolButton>
           <ToolButton label="Rideau" active={shadeOn} onClick={toggleShade}>
-            <EyeOff size={22} />
+            <Blinds size={22} />
           </ToolButton>
           <ToolButton label="Projecteur" active={spotlightOn} onClick={toggleSpotlight}>
             <Flashlight size={22} />
@@ -327,16 +357,21 @@ export default function FloatingToolbar() {
           </ToolButton>
           {linkOpen && <VideoLinkDialog onClose={() => setLinkOpen(false)} />}
 
-          <ToolButton label="Annuler" onClick={s.undo} disabled={!s.past.length}>
+          <ToolButton label="Annuler" shortcut="Ctrl+Z" onClick={s.undo} disabled={!s.past.length}>
             <Undo2 size={22} />
           </ToolButton>
-          <ToolButton label="Rétablir" onClick={s.redo} disabled={!s.future.length}>
+          <ToolButton label="Rétablir" shortcut="Ctrl+Y" onClick={s.redo} disabled={!s.future.length}>
             <Redo2 size={22} />
           </ToolButton>
           <ToolButton label="Tout effacer" onClick={s.clear} disabled={!hasObjects}>
             <Trash2 size={22} />
           </ToolButton>
         </div>
+        {more.down && (
+          <button type="button" tabIndex={-1} aria-label="Outils suivants" title="Outils suivants" onClick={() => scrollBy(1)} className="tl-more sticky -bottom-1.5 z-10 -mx-1.5 -mb-1.5 -mt-8 flex h-8 w-[calc(100%+12px)] items-end justify-center rounded-b-2xl bg-gradient-to-t from-white via-white/90 to-transparent pb-0.5 text-slate-500">
+            <ChevronDown size={16} />
+          </button>
+        )}
     </div>
     </>
   );

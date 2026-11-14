@@ -1,0 +1,26 @@
+# Tableau Libre, version web : en-têtes de sécurité et de cache (Apache, hébergement mutualisé).
+# La politique de contenu détaillée est dans la page elle-même (balise meta, voir web/plugin.mjs).
+
+AddType application/wasm .wasm
+AddType application/manifest+json .webmanifest
+AddDefaultCharset utf-8
+
+<IfModule mod_headers.c>
+  # Le navigateur ne devine pas le type d'un fichier, et la page ne s'affiche dans aucun cadre d'un autre site
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Content-Security-Policy "frame-ancestors 'none'"
+  # Les lecteurs vidéo intégrés ne reçoivent que l'adresse du site, jamais celle de la page
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # Aucun accès à la caméra, au micro ni à la position
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+
+  # Page, service worker et manifeste : toujours revérifiés, pour recevoir les mises à jour
+  <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # Fichiers dont le nom porte une empreinte : ils ne changent jamais
+  <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css|woff2?|wasm|png|svg)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>

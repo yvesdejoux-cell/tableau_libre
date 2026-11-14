@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-web
 dist-ssr
 *.local
 
@@ -30,3 +31,6 @@ AVANCEMENT.md
 # Tests Playwright
 /test-results/
 /playwright-report/
+
+# Envoi de la version web : contient l'identifiant de l'hébergement, reste local
+scripts/envoi-web.sftp

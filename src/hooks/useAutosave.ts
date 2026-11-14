@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { IS_TAURI } from "../lib/files";
 import { getMedia, mediaPath, usedMediaIds } from "../lib/media";
 import { writeRecovery } from "../lib/recovery";
 import { serializeSession } from "../lib/session";
@@ -12,7 +11,6 @@ const AUTOSAVE_MS = 20_000;
 
 export function useAutosave() {
   useEffect(() => {
-    if (!IS_TAURI) return; // pas de récupération en mode navigateur
     let lastSaved: Page[] | null = null;
     let running = false;
 
@@ -47,9 +45,13 @@ export function useAutosave() {
 
     const id = window.setInterval(tick, AUTOSAVE_MS);
     window.addEventListener("blur", tick); // aussi quand la fenêtre perd le focus
+    // Version web : onglet masqué ou sur le point d'être fermé
+    const onHide = () => document.visibilityState === "hidden" && void tick();
+    document.addEventListener("visibilitychange", onHide);
     return () => {
       window.clearInterval(id);
       window.removeEventListener("blur", tick);
+      document.removeEventListener("visibilitychange", onHide);
     };
   }, []);
 }

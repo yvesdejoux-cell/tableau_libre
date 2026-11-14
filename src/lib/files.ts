@@ -2,6 +2,7 @@ import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { open as openFile, writeFile, writeTextFile, type BaseDirectory } from "@tauri-apps/plugin-fs";
 import { APP_NAME } from "./app";
+import { askInApp } from "./dialogs";
 
 const READ_CHUNK = 8 * 1024 * 1024;
 
@@ -18,6 +19,12 @@ export function blobChunks(blob: Blob): ReadableStream<Uint8Array> {
 }
 
 export const IS_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/**
+ * Boutons propres à la version bureau (mode caché, réduire, fermer). Le serveur de développement les
+ * garde aussi : les tests de bout en bout y essaient le mode caché.
+ */
+export const DESKTOP_UI = IS_TAURI || import.meta.env.DEV;
 
 /** Version bureau sous Linux (WebKitGTK) : quelques contournements lui sont propres. */
 export const IS_LINUX_APP = IS_TAURI && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
@@ -112,6 +119,8 @@ export async function openBinaryFile(
 }
 
 export async function openExternal(url: string): Promise<void> {
+  // Uniquement des adresses web : jamais de fichier local ni d'autre protocole
+  if (!/^https?:\/\//i.test(url)) return;
   if (IS_TAURI) await openUrl(url);
   else window.open(url, "_blank", "noopener");
 }
@@ -123,17 +132,17 @@ export async function confirmChoice(
   kind: "info" | "warning" = "info"
 ): Promise<boolean> {
   if (IS_TAURI) return ask(text, { title: APP_NAME, kind, okLabel, cancelLabel });
-  return window.confirm(text);
+  return askInApp({ kind, text, okLabel, cancelLabel });
 }
 
 export const confirmDiscard = (text: string) => confirmChoice(text, "Continuer", "Annuler", "warning");
 
 export async function showInfo(text: string): Promise<void> {
   if (IS_TAURI) await message(text, { title: APP_NAME, kind: "info" });
-  else window.alert(text);
+  else await askInApp({ kind: "info", text, okLabel: "OK" });
 }
 
 export async function showError(text: string): Promise<void> {
   if (IS_TAURI) await message(text, { title: APP_NAME, kind: "error" });
-  else window.alert(text);
+  else await askInApp({ kind: "error", text, okLabel: "OK" });
 }

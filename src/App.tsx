@@ -1,4 +1,5 @@
 import Board from "./components/Board/Board";
+import AppDialog from "./components/Dialog/AppDialog";
 import FileMenu from "./components/FileMenu/FileMenu";
 import FloatingToolbar from "./components/Toolbar/FloatingToolbar";
 import PageArrows from "./components/PageSorter/PageArrows";
@@ -47,6 +48,7 @@ export default function App() {
         </>
       )}
       <CaptureOverlay />
+      <AppDialog />
     </div>
   );
 }

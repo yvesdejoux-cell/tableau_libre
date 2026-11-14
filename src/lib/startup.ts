@@ -11,23 +11,25 @@ import { useSessionStore } from "../store/useSessionStore";
 let started = false; // évite le double appel en mode développement (React StrictMode)
 
 export async function runStartup() {
-  if (!IS_TAURI || started) return;
+  if (started) return;
   started = true;
 
-  // 1. Fichier passé en argument (double-clic dans l'explorateur de fichiers)
-  try {
-    const path = await invoke<string | null>("launch_file");
-    if (path) {
-      await openPath(path);
-      return; // une éventuelle récupération sera proposée au prochain lancement normal
+  // 1. Fichier passé en argument (double-clic dans l'explorateur de fichiers), version bureau
+  if (IS_TAURI) {
+    try {
+      const path = await invoke<string | null>("launch_file");
+      if (path) {
+        await openPath(path);
+        return; // une éventuelle récupération sera proposée au prochain lancement normal
+      }
+    } catch (e) {
+      await showError(e instanceof Error ? e.message : "Ouverture du fichier impossible.");
+    } finally {
+      useSessionStore.getState().setBusy(null);
     }
-  } catch (e) {
-    await showError(e instanceof Error ? e.message : "Ouverture du fichier impossible.");
-  } finally {
-    useSessionStore.getState().setBusy(null);
   }
 
-  // 2. Session retrouvée après un arrêt anormal
+  // 2. Session retrouvée après un arrêt anormal (ou, sur le web, un onglet fermé sans enregistrer)
   const rec = await readRecovery();
   if (!rec) return;
 

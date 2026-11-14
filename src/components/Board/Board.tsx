@@ -18,7 +18,7 @@ import { PAGE_H, PAGE_W, type View } from "../../lib/view";
 import { selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import { useModeStore } from "../../store/useModeStore";
 import { screenToPage, useViewStore } from "../../store/useViewStore";
-import { isShapeTool, type BoardObject, type ImageObject, type ShapeTool, type VideoObject } from "../../types";
+import { isShapeTool, type BoardObject, type ImageObject, type ShapeTool, type Tool, type VideoObject } from "../../types";
 
 // Les points de start / end des formes et des tracés guidés sont en coordonnées de PAGE.
 type Drawing =
@@ -111,6 +111,9 @@ function useImages(objects: BoardObject[]) {
   }, [objects]);
   return { images: cache.current, version };
 }
+
+/** Une lettre, sans Ctrl : choisit l'outil (rappelée dans l'infobulle de son bouton). */
+const TOOL_KEYS: Record<string, Tool> = { v: "select", m: "pan", t: "text", s: "pen", f: "highlighter", g: "eraser", r: "rect", p: "fill" };
 
 export default function Board() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -237,6 +240,13 @@ export default function Board() {
         useViewStore.getState().fit();
       } else if ((e.key === "Delete" || e.key === "Backspace") && st.selectedId) {
         st.removeObject(st.selectedId);
+      } else if (!mod && !e.altKey && (e.key === "PageDown" || e.key === "PageUp")) {
+        // Télécommande de présentation ou clavier : page suivante / précédente
+        e.preventDefault();
+        const next = st.pages[st.pages.findIndex((p) => p.id === st.currentPageId) + (e.key === "PageDown" ? 1 : -1)];
+        if (next) st.selectPage(next.id);
+      } else if (!mod && !e.altKey && !e.repeat && TOOL_KEYS[k] && !st.editingId) {
+        st.setTool(TOOL_KEYS[k]);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {

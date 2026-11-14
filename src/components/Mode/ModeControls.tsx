@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Crop, EyeOff, Minus, Presentation, X } from "lucide-react";
+import { Crop, EyeOff, Maximize, Minimize, Minus, Presentation, X } from "lucide-react";
 import { useDraggable } from "../../hooks/useDraggable";
-import { IS_TAURI } from "../../lib/files";
+import { DESKTOP_UI, IS_TAURI } from "../../lib/files";
+import { toggleFullscreen } from "../../lib/windowing";
 import { cancelCapture, closeApp, enterHidden, exitHidden, finishCapture, minimizeApp, startCapture } from "../../lib/displayMode";
 import { useModeStore } from "../../store/useModeStore";
 import { DragGrip } from "../FloatingBox/BoxControls";
 
 /** Mode tableau blanc, coin haut droit : Mode caché, − (réduire dans la barre des tâches) et × (fermer). */
 export function WindowButtons() {
+  if (!DESKTOP_UI) return <FullscreenButton />;
   return (
     <div data-ui className="fixed right-0 top-0 z-50 flex select-none items-center overflow-hidden rounded-bl-xl border-b border-l border-slate-200 bg-white/95 shadow-lg backdrop-blur">
       <button
@@ -36,6 +38,31 @@ export function WindowButtons() {
         className="flex h-12 w-14 items-center justify-center text-slate-700 hover:bg-red-600 hover:text-white active:bg-red-700"
       >
         <X size={24} />
+      </button>
+    </div>
+  );
+}
+
+/** Version web, même coin : un seul bouton, plein écran (le tableau prend tout l'écran du TBI). */
+function FullscreenButton() {
+  const [full, setFull] = useState(!!document.fullscreenElement);
+  useEffect(() => {
+    const update = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+  if (!document.fullscreenEnabled) return null;
+  const label = full ? "Quitter le plein écran" : "Plein écran";
+  return (
+    <div data-ui className="fixed right-0 top-0 z-50 flex select-none items-center overflow-hidden rounded-bl-xl border-b border-l border-slate-200 bg-white/95 shadow-lg backdrop-blur">
+      <button
+        type="button"
+        title={`${label} (F11)`}
+        aria-label={label}
+        onClick={() => void toggleFullscreen().catch(() => {})}
+        className="flex h-12 w-14 items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200"
+      >
+        {full ? <Minimize size={22} /> : <Maximize size={22} />}
       </button>
     </div>
   );

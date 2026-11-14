@@ -5,6 +5,7 @@ import {
 import { useDraggable } from "../../hooks/useDraggable";
 import { exportPdf, exportPng, newSession, openSession, saveSession } from "../../lib/fileActions";
 import { toggleFullscreen } from "../../lib/windowing";
+import { DESKTOP_UI } from "../../lib/files";
 import { useSessionStore } from "../../store/useSessionStore";
 import CalibrationDialog from "../Calibration/CalibrationDialog";
 import ExportPdfDialog from "./ExportPdfDialog";
@@ -32,7 +33,8 @@ export default function FileMenu() {
   const [open, setOpen] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
-  const drag = useDraggable("bouton-fichier", (w) => ({ x: window.innerWidth - w - 184, y: 16 }));
+  // À gauche des boutons du coin haut droit : trois dans la version bureau, un seul (plein écran) sur le web
+  const drag = useDraggable("bouton-fichier", (w) => ({ x: window.innerWidth - w - (DESKTOP_UI ? 184 : 72), y: 16 }));
   const name = useSessionStore((s) => s.name);
   const dirty = useSessionStore((s) => s.dirty);
   const busy = useSessionStore((s) => s.busy);

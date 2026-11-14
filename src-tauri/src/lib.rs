@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -20,6 +20,35 @@ const OPENED_DIR: &str = "opened";
 const PENDING_DIR: &str = "pending";
 const COMPLETE: &str = ".complete";
 const ZIP32_LIMIT: u64 = 0xFFFF_FFFF;
+/// Garde-fous à l'ouverture d'un document : un fichier piégé (« bombe zip ») ne doit pas remplir le disque.
+const MAX_ENTRIES: usize = 20_000;
+const MIN_EXTRACT_BUDGET: u64 = 1 << 30; // 1 Gio, quel que soit le fichier
+const MAX_EXPANSION: u64 = 200; // au-delà : taille extraite ≤ 200 × taille du fichier
+
+/// Seuls les chemins déjà autorisés (choisis dans une boîte de dialogue, passés en argument, cache de
+/// l'application) sont acceptés par les commandes qui lisent ou écrivent sur le disque.
+fn require_allowed(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
+    if path.is_absolute() && app.fs_scope().is_allowed(path) {
+        Ok(())
+    } else {
+        Err(format!("Accès refusé : {}", path.display()))
+    }
+}
+
+fn has_ext(path: &str, ext: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+}
+
+/// Nom d'un média dans le document : chemin relatif simple, jamais de « .. », de lecteur ni de racine.
+fn safe_entry_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 512
+        && !name.contains(['\\', ':', '\0'])
+        && name.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+}
 
 /// Fichier .ubz ou .iwb passé en argument (double-clic dans l'explorateur) : on autorise sa lecture.
 #[tauri::command]
@@ -110,7 +139,19 @@ fn write_ubz(part: &Path, tmp: &Path, media: &[MediaEntry]) -> Result<(), Box<dy
 
 /// Ajoute les médias au zip des pages, puis remplace la cible d'un seul coup : une erreur laisse l'ancien fichier intact.
 #[tauri::command(async)]
-fn ubz_finish(part: String, target: String, media: Vec<MediaEntry>) -> Result<(), String> {
+fn ubz_finish(app: tauri::AppHandle, part: String, target: String, media: Vec<MediaEntry>) -> Result<(), String> {
+    // Rien n'est lu, écrit ni supprimé avant ces vérifications
+    if !has_ext(&target, "ubz") || part != format!("{target}.part") {
+        return Err("Enregistrement refusé : nom de fichier inattendu.".into());
+    }
+    require_allowed(&app, Path::new(&target))?;
+    require_allowed(&app, Path::new(&part))?;
+    for m in &media {
+        if !safe_entry_name(&m.name) {
+            return Err(format!("Enregistrement refusé : nom de média invalide « {} ».", m.name));
+        }
+        require_allowed(&app, Path::new(&m.path))?;
+    }
     let tmp = format!("{target}.tmp");
     let result = write_ubz(Path::new(&part), Path::new(&tmp), &media)
         .map_err(|e| e.to_string())
@@ -128,8 +169,14 @@ struct OpenedUbz {
     files: Vec<String>,
 }
 
-fn extract(path: &Path, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let mut archive = ZipArchive::new(File::open(path)?)?;
+fn extract(path: &Path, dir: &Path, min_budget: u64) -> Result<(), Box<dyn std::error::Error>> {
+    let file = File::open(path)?;
+    let budget = extract_budget(file.metadata()?.len(), min_budget);
+    let mut archive = ZipArchive::new(file)?;
+    if archive.len() > MAX_ENTRIES {
+        return Err("trop de fichiers dans le document".into());
+    }
+    let mut written: u64 = 0;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)?;
         // Jamais hors du dossier, quels que soient les noms contenus dans le fichier
@@ -144,9 +191,18 @@ fn extract(path: &Path, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(parent) = out.parent() {
             fs::create_dir_all(parent)?;
         }
-        io::copy(&mut entry, &mut File::create(&out)?)?;
+        // La taille annoncée par le fichier peut mentir : on compte ce qui est réellement écrit
+        let left = budget - written;
+        written += io::copy(&mut (&mut entry).take(left + 1), &mut File::create(&out)?)?;
+        if written > budget {
+            return Err("contenu anormalement volumineux une fois décompressé".into());
+        }
     }
     Ok(())
+}
+
+fn extract_budget(archive_size: u64, min_budget: u64) -> u64 {
+    archive_size.saturating_mul(MAX_EXPANSION).max(min_budget)
 }
 
 fn list_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> io::Result<()> {
@@ -165,6 +221,7 @@ fn list_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> io::Result<()> 
 /// Extrait un .ubz dans le cache ; le même fichier, inchangé, n'est pas extrait deux fois.
 #[tauri::command(async)]
 fn ubz_open(app: tauri::AppHandle, path: String) -> Result<OpenedUbz, String> {
+    require_allowed(&app, Path::new(&path))?;
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
     let mut hash = DefaultHasher::new();
     path.hash(&mut hash);
@@ -176,7 +233,7 @@ fn ubz_open(app: tauri::AppHandle, path: String) -> Result<OpenedUbz, String> {
         // Une extraction interrompue ne doit pas passer pour complète
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        extract(Path::new(&path), &dir).map_err(|e| {
+        extract(Path::new(&path), &dir, MIN_EXTRACT_BUDGET).map_err(|e| {
             let _ = fs::remove_dir_all(&dir);
             format!("Ce fichier n'est pas un document valide : {e}")
         })?;
@@ -422,6 +479,46 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn noms_de_medias() {
+        assert!(super::safe_entry_name("videos/film.mp4"));
+        assert!(super::safe_entry_name("audios/{a-b} c.mp3"));
+        for bad in ["", "../x.mp4", "videos/../../x", "/etc/passwd", "C:\\x.mp4", "videos\\x.mp4", "a//b", "./a"] {
+            assert!(!super::safe_entry_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn extensions_et_budget() {
+        assert!(super::has_ext("C:\\cours\\Leçon.UBZ", "ubz"));
+        assert!(!super::has_ext("C:\\cours\\ubz", "ubz"));
+        assert!(!super::has_ext("notes.ubz.exe", "ubz"));
+        assert_eq!(super::extract_budget(10, 1 << 30), 1 << 30);
+        assert_eq!(super::extract_budget(1 << 30, 1 << 30), 200 << 30);
+        assert_eq!(super::extract_budget(u64::MAX, 1 << 30), u64::MAX);
+    }
+
+    #[test]
+    fn bombe_zip_refusee() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("tl-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("out")).unwrap();
+        let zip_path = dir.join("bombe.ubz");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("page000.svg", options).unwrap();
+        let block = vec![0u8; 1 << 20];
+        for _ in 0..64 {
+            zip.write_all(&block).unwrap(); // 64 Mio de zéros : quelques dizaines de Kio une fois compressés
+        }
+        zip.finish().unwrap();
+        // Bien plus de 200 fois la taille du fichier : refusé ; avec un budget suffisant, accepté
+        assert!(super::extract(&zip_path, &dir.join("out"), 1 << 20).is_err());
+        assert!(super::extract(&zip_path, &dir.join("out"), 1 << 30).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn lists_installed_fonts() {
         let fonts = super::list_system_fonts();

@@ -58,6 +58,9 @@ function EmbedFrame({ className, src }: { className: string; src: string }) {
       className={className}
       src={useEmbedSrc(src)}
       title="Vidéo en ligne"
+      // Le lecteur d'un site tiers reste enfermé dans son cadre : il ne peut ni remplacer la page du tableau,
+      // ni ouvrir de boîte de dialogue, ni envoyer de formulaire
+      sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
       allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
       allowFullScreen
       referrerPolicy="strict-origin-when-cross-origin"

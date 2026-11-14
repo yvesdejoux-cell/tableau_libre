@@ -6,7 +6,10 @@ import { geste, objets, ouvrir, outil, trait } from "./aides";
 let erreurs: string[] = [];
 test.beforeEach(async ({ page }) => {
   erreurs = await ouvrir(page);
-  page.on("dialog", (d) => void d.accept()); // confirmations du navigateur (Nouveau, remplacer…)
+  // Questions et messages de l'application (Nouveau, remplacer…) : on accepte
+  await page.addLocatorHandler(page.getByRole("alertdialog"), async (d) => {
+    await d.getByRole("button").last().click();
+  });
 });
 test.afterEach(() => {
   expect(erreurs, "erreurs JavaScript dans la page").toEqual([]);
