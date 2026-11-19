@@ -60,6 +60,14 @@ interface BoardState extends Snapshot {
   insertObject: (o: BoardObject, index: number, replaceId?: string) => void;
   removeObject: (id: string, record?: boolean) => void;
   updateObject: (id: string, patch: Partial<BoardObject>) => void;
+  /** Copie de l'objet, légèrement décalée, posée au premier plan ; l'original ne bouge pas et reste sélectionné
+   *  (la barre de l'objet reste ainsi sous le doigt pour dupliquer encore). */
+  duplicateObject: (id: string) => void;
+  toggleLock: (id: string) => void;
+  /** Presse-papiers interne (Ctrl+C / Ctrl+V) : l'objet copié, collable sur n'importe quelle page. */
+  copyObject: (id: string) => boolean;
+  pasteObject: () => boolean;
+  /** Efface la page, sauf les objets verrouillés. */
   clear: () => void;
 
   addPage: () => void;
@@ -88,14 +96,26 @@ export const selectCurrentPage = (s: BoardState): Page =>
 export const selectActiveText = (s: BoardState): TextObject | undefined => {
   const id = s.editingId ?? s.selectedId;
   const o = id ? selectCurrentPage(s).objects.find((x) => x.id === id) : undefined;
-  return o?.kind === "text" ? o : undefined;
+  return o?.kind === "text" && !o.locked ? o : undefined;
 };
 
 /** Objet dont la palette modifie la couleur : texte actif ou forme sélectionnée. */
 export const selectColorTarget = (s: BoardState): TextObject | ShapeObject | undefined => {
   const o = s.selectedId ? selectCurrentPage(s).objects.find((x) => x.id === s.selectedId) : undefined;
-  return selectActiveText(s) ?? (o?.kind === "shape" ? o : undefined);
+  return selectActiveText(s) ?? (o?.kind === "shape" && !o.locked ? o : undefined);
 };
+
+/** Décalage d'une copie, en pixels de page. */
+export const COPY_OFFSET = 30;
+
+/** Copie d'un objet décalée de `n` fois le pas : nouvel identifiant, jamais verrouillée. */
+function copyOf(o: BoardObject, n: number): BoardObject {
+  const { locked: _, ...rest } = o;
+  return { ...rest, id: nanoid(), x: o.x + n * COPY_OFFSET, y: o.y + n * COPY_OFFSET } as BoardObject;
+}
+
+// Presse-papiers interne : hors de l'état, il ne doit rien redessiner
+let clipboard: { object: BoardObject; fromPage: string; pastes: Map<string, number> } | null = null;
 
 const firstPage: Page = { id: nanoid(), objects: [], background: "blank" };
 
@@ -244,14 +264,73 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       })),
     })),
 
-  clear: () =>
+  duplicateObject: (id) =>
     set((s) => {
-      if (!selectCurrentPage(s).objects.length) return s;
+      const objects = selectCurrentPage(s).objects;
+      const o = objects.find((x) => x.id === id);
+      if (!o) return s;
+      // Dupliquer plusieurs fois : chaque copie se pose un cran plus loin que la précédente
+      const taken = (n: number) =>
+        objects.some((x) => x.kind === o.kind && x.x === o.x + n * COPY_OFFSET && x.y === o.y + n * COPY_OFFSET);
+      let n = 1;
+      while (taken(n)) n++;
+      const copy = copyOf(o, n);
       return {
         past: pushPast(s),
         future: [],
-        pages: mapCurrent(s, (p) => ({ ...p, objects: [] })),
-        selectedId: null,
+        pages: mapCurrent(s, (p) => ({ ...p, objects: [...p.objects, copy] })),
+      };
+    }),
+
+  toggleLock: (id) =>
+    set((s) => {
+      if (!selectCurrentPage(s).objects.some((x) => x.id === id)) return s;
+      return {
+        past: pushPast(s),
+        future: [],
+        interactingId: null,
+        pages: mapCurrent(s, (p) => ({
+          ...p,
+          objects: p.objects.map((o) => {
+            if (o.id !== id) return o;
+            const { locked, ...rest } = o;
+            return (locked ? rest : { ...o, locked: true }) as BoardObject;
+          }),
+        })),
+      };
+    }),
+
+  copyObject: (id) => {
+    const s = get();
+    const o = selectCurrentPage(s).objects.find((x) => x.id === id);
+    if (!o) return false;
+    clipboard = { object: o, fromPage: s.currentPageId, pastes: new Map() };
+    return true;
+  },
+
+  pasteObject: () => {
+    if (!clipboard) return false;
+    const s = get();
+    const page = s.currentPageId;
+    // Sur la page d'origine, chaque collage se décale un peu plus ; sur une autre page, le premier reste en place
+    const count = (clipboard.pastes.get(page) ?? 0) + 1;
+    clipboard.pastes.set(page, count);
+    const copy = copyOf(clipboard.object, page === clipboard.fromPage ? count : count - 1);
+    s.addObject(copy);
+    set({ selectedId: copy.id, interactingId: null });
+    return true;
+  },
+
+  clear: () =>
+    set((s) => {
+      const objects = selectCurrentPage(s).objects;
+      const kept = objects.filter((o) => o.locked);
+      if (kept.length === objects.length) return s;
+      return {
+        past: pushPast(s),
+        future: [],
+        pages: mapCurrent(s, (p) => ({ ...p, objects: kept })),
+        selectedId: kept.some((o) => o.id === s.selectedId) ? s.selectedId : null,
       };
     }),
 

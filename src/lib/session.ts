@@ -62,6 +62,7 @@ export function sanitizeObject(o: unknown, assets: Record<string, string> = {}):
     scaleX: num(r.scaleX, 1),
     scaleY: num(r.scaleY, 1),
     rotation: num(r.rotation, 0),
+    ...(r.locked === true ? { locked: true as const } : {}),
   };
 
   switch (r.kind) {

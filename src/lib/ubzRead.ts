@@ -340,7 +340,10 @@ async function readPage(svg: string, source: UbzSource, pg: number, media: Map<s
   const read: { o: BoardObject; index: number | null }[] = [];
   for (const { el } of ordered) {
     const at = el.getAttributeNS(TL_NS, "index");
-    for (const o of await fromElement(el)) read.push({ o, index: at === null ? null : Number(at) });
+    const locked = el.getAttributeNS(UB_NS, "locked") === "true"; // objet verrouillé dans OpenBoard
+    for (const o of await fromElement(el)) {
+      read.push({ o: locked && !o.locked ? { ...o, locked: true } : o, index: at === null ? null : Number(at) });
+    }
   }
   // Page non réécrite : l'ordre d'origine, que le premier plan des lecteurs dans OpenBoard a changé
   if (read.every((r) => r.index !== null)) read.sort((a, b) => a.index! - b.index!);

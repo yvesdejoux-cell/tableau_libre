@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TextObject } from "../types";
-import { selectCurrentPage, useBoardStore } from "./useBoardStore";
+import type { ShapeObject, TextObject } from "../types";
+import { COPY_OFFSET, selectColorTarget, selectCurrentPage, useBoardStore } from "./useBoardStore";
 
 // Les épaisseurs par défaut sont calculées dès le chargement, d'après la taille de l'écran
 vi.hoisted(() => vi.stubGlobal("window", { innerWidth: 1920, innerHeight: 1080, screen: { width: 1920, height: 1080 } }));
@@ -153,5 +153,82 @@ describe("session", () => {
     state().startNewText(box());
     state().loadSession([{ id: "p", objects: [], background: "blank" }], "p");
     expect([state().editingId, state().editBase]).toEqual([null, null]);
+  });
+});
+
+const rect = (id = "r", locked = false): ShapeObject => ({
+  id, kind: "shape", shape: "rect", x: 100, y: 50, w: 30, h: 40, color: "#111827", width: 4, scaleX: 1, scaleY: 1, rotation: 0,
+  ...(locked ? { locked: true as const } : {}),
+});
+
+describe("dupliquer, copier, coller", () => {
+  beforeEach(() => state().resetSession());
+
+  it("dupliquer laisse l'original en place et sélectionné, la copie est décalée", () => {
+    state().addObject(rect());
+    state().select("r");
+    state().duplicateObject("r");
+    const [orig, copy] = objects();
+    expect(orig).toEqual(rect());
+    expect(copy).toMatchObject({ kind: "shape", x: 100 + COPY_OFFSET, y: 50 + COPY_OFFSET });
+    expect(copy.id).not.toBe("r");
+    expect(state().selectedId).toBe("r");
+    state().undo();
+    expect(objects()).toEqual([rect()]);
+  });
+
+  it("dupliquer encore pose chaque copie un cran plus loin", () => {
+    state().addObject(rect());
+    for (let i = 0; i < 3; i++) state().duplicateObject("r");
+    expect(objects().map((o) => o.x)).toEqual([100, 100 + COPY_OFFSET, 100 + 2 * COPY_OFFSET, 100 + 3 * COPY_OFFSET]);
+  });
+
+  it("la copie d'un objet verrouillé ne l'est pas", () => {
+    state().addObject(rect("r", true));
+    state().duplicateObject("r");
+    expect(objects()[1].locked).toBeUndefined();
+  });
+
+  it("chaque collage se décale sur la même page, le premier reste en place sur une autre page", () => {
+    state().addObject(rect());
+    expect(state().copyObject("r")).toBe(true);
+    state().pasteObject();
+    state().pasteObject();
+    expect(objects().map((o) => o.x)).toEqual([100, 100 + COPY_OFFSET, 100 + 2 * COPY_OFFSET]);
+    state().addPage();
+    state().pasteObject();
+    expect(objects().map((o) => o.x)).toEqual([100]);
+  });
+});
+
+describe("verrouillage", () => {
+  beforeEach(() => state().resetSession());
+
+  it("verrouille puis déverrouille, chaque fois annulable", () => {
+    state().addObject(rect());
+    state().toggleLock("r");
+    expect(objects()[0].locked).toBe(true);
+    state().toggleLock("r");
+    expect(objects()[0]).toEqual(rect());
+    state().undo();
+    expect(objects()[0].locked).toBe(true);
+  });
+
+  it("« Tout effacer » garde les objets verrouillés", () => {
+    state().addObject(rect("a", true));
+    state().addObject(rect("b"));
+    state().clear();
+    expect(objects().map((o) => o.id)).toEqual(["a"]);
+    const past = state().past.length;
+    state().clear(); // plus rien à effacer : pas de point d'historique
+    expect(state().past).toHaveLength(past);
+  });
+
+  it("la palette ne change pas la couleur d'un objet verrouillé", () => {
+    state().addObject(rect("r", true));
+    state().select("r");
+    expect(selectColorTarget(state())).toBeUndefined();
+    state().setColor("#ef4444");
+    expect(objects()[0]).toMatchObject({ color: "#111827" });
   });
 });

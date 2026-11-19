@@ -155,11 +155,11 @@ const BACKGROUNDS: Record<BackgroundType, { dark?: boolean; crossed?: boolean; r
   staff: {},
 };
 
-/** L'objet tel que Tableau Libre le relira ; le contenu d'une image est dans son fichier. */
+/** L'objet tel que Tableau Libre le relira ; le contenu d'une image est dans son fichier. Le verrou est aussi compris par OpenBoard. */
 function objectAttr(o: BoardObject, index: number): string {
   const data: Partial<BoardObject> & { src?: string } = { ...o };
   if (o.kind === "image") delete data.src;
-  return ` tl:index="${index}" tl:object="${xml(JSON.stringify(data))}"`;
+  return ` tl:index="${index}" tl:object="${xml(JSON.stringify(data))}"${o.locked ? ' ub:locked="true"' : ""}`;
 }
 
 function pageSvg(input: UbzInput, page: UbzInput["pages"][number], index: number, out: UbzResult, warn: (m: string) => void): string {

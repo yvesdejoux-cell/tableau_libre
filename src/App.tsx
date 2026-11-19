@@ -5,6 +5,7 @@ import FloatingToolbar from "./components/Toolbar/FloatingToolbar";
 import PageArrows from "./components/PageSorter/PageArrows";
 import PageSorter from "./components/PageSorter/PageSorter";
 import TextEditor from "./components/Text/TextEditor";
+import Chronometer from "./components/Timer/Chronometer";
 import WidgetsLayer from "./components/Widgets/WidgetsLayer";
 import ZoomControls from "./components/Zoom/ZoomControls";
 import { useAutosave } from "./hooks/useAutosave";
@@ -43,6 +44,7 @@ export default function App() {
           )}
           {hidden && <HiddenBar />}
           <FloatingToolbar />
+          <Chronometer />
           <TextEditor />
           <ModeNotice />
         </>

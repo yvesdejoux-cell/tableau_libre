@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Blinds, ChevronDown, ChevronUp, Circle, Clapperboard, DraftingCompass, Eraser, Flashlight, Gauge, Hand, Highlighter, PaintBucket, Stamp,
+  Blinds, Timer, ChevronDown, ChevronUp, Circle, Clapperboard, DraftingCompass, Eraser, Flashlight, Gauge, Hand, Highlighter, PaintBucket, Stamp,
   ImagePlus, Link2, MousePointer2, MoveUpRight, Pen, Redo2, Ruler, Shapes, Slash, Square, Trash2, Type, Undo2,
 } from "lucide-react";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 import VideoLinkDialog from "../Video/VideoLinkDialog";
 import StampPicker from "./StampPicker";
+import { useChronoStore } from "../Timer/Chronometer";
 import { STAMPS, stampUrl } from "../../lib/stamps";
 import { useDraggable } from "../../hooks/useDraggable";
 import { presets } from "../../lib/defaults";
@@ -70,7 +71,7 @@ export default function FloatingToolbar() {
   const [stampAnchor, setStampAnchor] = useState<DOMRect | null>(null);
 
   const s = useBoardStore();
-  const hasObjects = useBoardStore((st) => selectCurrentPage(st).objects.length > 0);
+  const hasObjects = useBoardStore((st) => selectCurrentPage(st).objects.some((o) => !o.locked)); // les verrouillés restent
   const widthKey = widthKeyOf(s.tool);
   const shapeActive = isShapeTool(s.tool);
   const activeText = useBoardStore(selectActiveText);
@@ -94,6 +95,8 @@ export default function FloatingToolbar() {
   const toggleSquare = useWidgetStore((st) => st.toggleSquare);
   const toggleProtractor = useWidgetStore((st) => st.toggleProtractor);
   const toggleCompass = useWidgetStore((st) => st.toggleCompass);
+  const chronoOn = useChronoStore((st) => st.open);
+  const toggleChrono = useChronoStore((st) => st.toggle);
 
   // Petite fenêtre : la barre défile, sans barre de défilement ; un repère signale les outils cachés
   const [more, setMore] = useState({ up: false, down: false });
@@ -317,6 +320,9 @@ export default function FloatingToolbar() {
           </ToolButton>
           <ToolButton label="Projecteur" active={spotlightOn} onClick={toggleSpotlight}>
             <Flashlight size={22} />
+          </ToolButton>
+          <ToolButton label="Chronomètre" active={chronoOn} onClick={toggleChrono}>
+            <Timer size={22} />
           </ToolButton>
 
           <ToolButton label="Importer une image" onClick={() => fileRef.current?.click()}>

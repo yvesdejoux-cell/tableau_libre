@@ -12,6 +12,7 @@ import { renderObjects } from "../../lib/exporter";
 import { floodRegion, hexToRgb, regionPixels } from "../../lib/floodFill";
 import { stampPng } from "../../lib/stamps";
 import { PlayButtons, VideoBar, VideosLayer, type LiveVideo } from "../Video/VideosLayer";
+import ObjectBar, { type ScreenBox } from "./ObjectBar";
 import { arrowSize, computeShape, createPreviewNode, trianglePoints, updatePreviewNode, type Pt } from "../../lib/shapes";
 import { MIN_TEXT_W, clampFontSize, newTextBox, textAttrs } from "../../lib/text";
 import { PAGE_H, PAGE_W, type View } from "../../lib/view";
@@ -112,6 +113,9 @@ function useImages(objects: BoardObject[]) {
   return { images: cache.current, version };
 }
 
+/** Ce que Ctrl+C met dans le presse-papiers du système quand un objet du tableau est copié. */
+const CLIPBOARD_MARK = "tableau-libre:objet-copié";
+
 /** Une lettre, sans Ctrl : choisit l'outil (rappelée dans l'infobulle de son bouton). */
 const TOOL_KEYS: Record<string, Tool> = { v: "select", m: "pan", t: "text", s: "pen", f: "highlighter", g: "eraser", r: "rect", p: "fill" };
 
@@ -119,6 +123,8 @@ export default function Board() {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const layerRef = useRef<Konva.Layer>(null);
+  // Calque du trait en cours : ne contient que lui, le redessiner ne coûte rien même sur une page chargée
+  const liveRef = useRef<Konva.Layer>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const drawing = useRef<Drawing | null>(null);
   const lastPenTime = useRef(0);
@@ -143,6 +149,8 @@ export default function Board() {
   const editingId = useBoardStore((s) => s.editingId);
   const interactingId = useBoardStore((s) => s.interactingId);
   const [liveVideo, setLiveVideo] = useState<LiveVideo | null>(null);
+  const [moving, setMoving] = useState(false); // objet en cours de déplacement ou de redimensionnement
+  const [selBox, setSelBox] = useState<ScreenBox | null>(null);
   const videos = useMemo(() => objects.filter((o): o is VideoObject => o.kind === "video"), [objects]);
   const { images, version: imgVersion } = useImages(objects);
   const fontsVersion = useFontsVersion();
@@ -200,7 +208,13 @@ export default function Board() {
         : undefined;
     tr.nodes(node ? [node] : []);
     tr.getLayer()?.batchDraw();
-  }, [selectedId, editingId, interactingId, isSelect, objects, view.s, view.x, view.y, fontsVersion]);
+    // Cadre à l'écran, poignées comprises (rotation), pour la barre de l'objet ; pas pendant un déplacement
+    tr.forceUpdate();
+    const r = node && !moving ? tr.getClientRect() : null;
+    setSelBox((b) =>
+      !r ? null : b && b.x === r.x && b.y === r.y && b.width === r.width && b.height === r.height ? b : r
+    );
+  }, [selectedId, editingId, interactingId, isSelect, objects, view.s, view.x, view.y, fontsVersion, moving, imgVersion]);
 
   // --- Raccourcis clavier + collage d'images
   useEffect(() => {
@@ -238,8 +252,12 @@ export default function Board() {
       } else if (mod && e.key === "0") {
         e.preventDefault();
         useViewStore.getState().fit();
+      } else if (mod && k === "d") {
+        e.preventDefault(); // sinon le navigateur ajoute un favori
+        if (st.selectedId && !st.editingId) st.duplicateObject(st.selectedId);
       } else if ((e.key === "Delete" || e.key === "Backspace") && st.selectedId) {
-        st.removeObject(st.selectedId);
+        const sel = selectCurrentPage(st).objects.find((o) => o.id === st.selectedId);
+        if (sel && !sel.locked) st.removeObject(sel.id);
       } else if (!mod && !e.altKey && (e.key === "PageDown" || e.key === "PageUp")) {
         // Télécommande de présentation ou clavier : page suivante / précédente
         e.preventDefault();
@@ -259,6 +277,19 @@ export default function Board() {
       spaceDown.current = false;
       setSpaceHeld(false);
     };
+    const typing = () => {
+      const el = document.activeElement;
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    };
+    // Ctrl+C sur un objet sélectionné : il va dans le presse-papiers interne, et une marque dans celui du
+    // système. Si autre chose y est copié ensuite (une image, un texte), Ctrl+V collera cette autre chose.
+    const onCopy = (e: ClipboardEvent) => {
+      const st = useBoardStore.getState();
+      if (typing() || st.editingId || !st.selectedId || !window.getSelection()?.isCollapsed) return;
+      if (!st.copyObject(st.selectedId)) return;
+      e.preventDefault();
+      e.clipboardData?.setData("text/plain", CLIPBOARD_MARK);
+    };
     const onPaste = (e: ClipboardEvent) => {
       const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
       if (files.length) {
@@ -266,10 +297,14 @@ export default function Board() {
         void importImageFiles(files);
         return;
       }
-      // Un lien vidéo collé sur le tableau s'y insère (mais pas pendant une saisie)
-      const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+      // Un objet copié, ou un lien vidéo, se colle sur le tableau (mais pas pendant une saisie)
+      if (typing()) return;
       const text = e.clipboardData?.getData("text") ?? "";
+      if (text === CLIPBOARD_MARK) {
+        e.preventDefault();
+        useBoardStore.getState().pasteObject();
+        return;
+      }
       const link = parseVideoLink(text);
       if (link && link.kind !== "page") {
         e.preventDefault();
@@ -281,7 +316,9 @@ export default function Board() {
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     window.addEventListener("paste", onPaste);
+    window.addEventListener("copy", onCopy);
     return () => {
+      window.removeEventListener("copy", onCopy);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -300,6 +337,7 @@ export default function Board() {
     if (d && d.kind !== "erase") previewOf(d).destroy();
     drawing.current = null;
     layerRef.current?.batchDraw();
+    liveRef.current?.batchDraw();
   }
 
   // --- Gomme "objet" : teste le centre + un anneau autour du pointeur (en pixels écran)
@@ -314,7 +352,7 @@ export default function Board() {
     }
     for (const p of probes) {
       const node = stage.getIntersection(p);
-      if (node && node.name() === "obj") {
+      if (node && node.name() === "obj" && !node.getAttr("locked")) {
         if (!d.recorded) {
           checkpoint(); // un seul point d'historique par geste
           d.recorded = true;
@@ -527,7 +565,7 @@ export default function Board() {
     if (t === "text") {
       const hitNode = stageRef.current!.getIntersection(sp);
       const hitObj = hitNode && selectCurrentPage(st).objects.find((o) => o.id === hitNode.id());
-      if (hitObj?.kind === "text") {
+      if (hitObj?.kind === "text" && !hitObj.locked) {
         st.startEditText(hitObj.id);
       } else {
         st.startNewText({
@@ -554,7 +592,7 @@ export default function Board() {
     if (isShapeTool(t)) {
       const width = st.widths.shape;
       const node = createPreviewNode(t, st.color, width);
-      layerRef.current!.add(node);
+      liveRef.current!.add(node);
       drawing.current = {
         kind: "shape",
         pointerId: e.pointerId,
@@ -593,7 +631,7 @@ export default function Board() {
           opacity: t === "highlighter" ? 0.4 : 1,
           listening: false,
         });
-        layerRef.current!.add(line);
+        liveRef.current!.add(line);
         drawing.current = {
           kind: "ruled",
           pointerId: e.pointerId,
@@ -606,7 +644,7 @@ export default function Board() {
           color: st.color,
           width,
         };
-        layerRef.current!.batchDraw();
+        liveRef.current!.draw();
         return;
       }
     }
@@ -625,7 +663,8 @@ export default function Board() {
       globalCompositeOperation: isEraser ? "destination-out" : "source-over",
       listening: false,
     });
-    layerRef.current!.add(line);
+    // La gomme Pixels doit agir sur le calque des objets ; stylo et surligneur vont sur le calque du trait en cours
+    (isEraser ? layerRef : liveRef).current!.add(line);
     drawing.current = {
       kind: "draw",
       pointerId: e.pointerId,
@@ -635,7 +674,7 @@ export default function Board() {
       color: st.color,
       width,
     };
-    layerRef.current!.batchDraw();
+    line.getLayer()?.draw();
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -679,14 +718,14 @@ export default function Board() {
       d.end = screenToPage(getPos(last.clientX, last.clientY));
       d.constrain = e.shiftKey;
       updatePreviewNode(d.node, d.shape, computeShape(d.shape, d.start, d.end, d.constrain));
-      layerRef.current!.batchDraw();
+      liveRef.current!.draw();
       return;
     }
 
     if (d.kind === "ruled") {
       d.end = screenToPage(projectOnGuide(d.guide, getPos(last.clientX, last.clientY), d.offset));
       d.line.points([d.start.x, d.start.y, d.end.x, d.end.y]);
-      layerRef.current!.batchDraw();
+      liveRef.current!.draw();
       return;
     }
 
@@ -702,8 +741,18 @@ export default function Board() {
       }
     }
     if (d.kind === "draw") {
-      d.line.points(d.points.slice());
-      layerRef.current!.batchDraw();
+      // Stylet : le trait est prolongé jusqu'où le système prédit qu'il sera dans quelques millisecondes ;
+      // ces points provisoires sont remplacés au mouvement suivant, et jamais enregistrés
+      const predicted = d.tool === "eraser" ? [] : (e.nativeEvent.getPredictedEvents?.() ?? []);
+      const ahead: number[] = [];
+      for (const ev of predicted) {
+        const { x, y } = screenToPage(getPos(ev.clientX, ev.clientY));
+        ahead.push(x, y);
+      }
+      d.line.points(ahead.length ? d.points.concat(ahead) : d.points.slice());
+      // Dessin immédiat : le calque du trait en cours ne contient que lui (la gomme attend l'image suivante)
+      if (d.tool === "eraser") layerRef.current!.batchDraw();
+      else liveRef.current!.draw();
     }
   };
 
@@ -741,8 +790,9 @@ export default function Board() {
     }
     // On retire le nœud provisoire une fois le rendu React effectué
     requestAnimationFrame(() => {
+      const layer = preview.getLayer();
       preview.destroy();
-      layerRef.current?.batchDraw();
+      layer?.batchDraw();
     });
   };
 
@@ -778,11 +828,18 @@ export default function Board() {
     scaleX: o.scaleX,
     scaleY: o.scaleY,
     rotation: o.rotation,
-    draggable: isSelect && !pinching,
+    locked: !!o.locked, // lu par la gomme
+    draggable: isSelect && !pinching && !o.locked,
     onMouseDown: () => isSelect && select(o.id),
     onTouchStart: () => isSelect && select(o.id),
-    onDragEnd: (e: KEvt) => updateObject(o.id, { x: e.target.x(), y: e.target.y() }),
+    onDragStart: () => setMoving(true),
+    onTransformStart: () => setMoving(true),
+    onDragEnd: (e: KEvt) => {
+      setMoving(false);
+      updateObject(o.id, { x: e.target.x(), y: e.target.y() });
+    },
     onTransformEnd: (e: KEvt) => {
+      setMoving(false);
       const n = e.target;
       if (o.kind === "stroke") {
         updateObject(o.id, {
@@ -842,7 +899,7 @@ export default function Board() {
           opacity={o.tool === "highlighter" ? 0.4 : 1}
           globalCompositeOperation={isEraserStroke ? "destination-out" : "source-over"}
           listening={!isEraserStroke}
-          draggable={isSelect && !pinching && !isEraserStroke}
+          draggable={isSelect && !pinching && !isEraserStroke && !o.locked}
         />
       );
     }
@@ -890,8 +947,8 @@ export default function Board() {
           {...c}
           {...textAttrs(o)}
           visible={o.id !== editingId} // pendant l'édition, c'est le champ de saisie qui s'affiche
-          onDblClick={() => isSelect && startEditText(o.id)}
-          onDblTap={() => isSelect && startEditText(o.id)}
+          onDblClick={() => isSelect && !o.locked && startEditText(o.id)}
+          onDblTap={() => isSelect && !o.locked && startEditText(o.id)}
           onTransform={(e: KEvt) => {
             // Poignées latérales : on change la largeur de retour à la ligne, sans étirer les lettres
             const anchor = trRef.current?.getActiveAnchor();
@@ -1006,17 +1063,33 @@ export default function Board() {
           {elements}
         </Layer>
 
+        {/* Trait en cours (stylo, surligneur, forme) : même repère et même rognage que les objets */}
+        <Layer
+          ref={liveRef}
+          listening={false}
+          x={view.x}
+          y={view.y}
+          scaleX={view.s}
+          scaleY={view.s}
+          clipX={0}
+          clipY={0}
+          clipWidth={PAGE_W}
+          clipHeight={PAGE_H}
+        />
+
         {/* Calque UI à l'échelle 1 : les poignées gardent une taille tactile constante */}
         <Layer>
           <Transformer
             ref={trRef}
-            rotateEnabled
+            rotateEnabled={!selectedObj?.locked}
+            resizeEnabled={!selectedObj?.locked}
             flipEnabled={false}
             keepRatio={selectedObj?.kind === "image" || selectedObj?.kind === "text" || selectedObj?.kind === "video"}
             enabledAnchors={selectedObj?.kind === "text" ? TEXT_ANCHORS : ALL_ANCHORS}
             anchorSize={22}
             rotateAnchorOffset={36}
             borderStroke="#2563eb"
+            borderDash={selectedObj?.locked ? [6, 4] : undefined}
             anchorStroke="#2563eb"
             anchorCornerRadius={11}
           />
@@ -1029,6 +1102,10 @@ export default function Board() {
         <div className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-slate-900/90 px-4 py-2 text-sm text-white shadow-lg">
           {notice}
         </div>
+      )}
+
+      {isSelect && selectedObj && selBox && editingId !== selectedObj.id && interactingId !== selectedObj.id && (
+        <ObjectBar o={selectedObj} box={selBox} />
       )}
 
       {isSelect && selectedObj?.kind === "video" && interactingId !== selectedObj.id && (

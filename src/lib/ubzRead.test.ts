@@ -48,6 +48,17 @@ describe("aller-retour dans Tableau Libre", () => {
     expect(doc.warnings).toEqual([]);
   });
 
+  it("garde le verrou, et l'écrit aussi pour OpenBoard", async () => {
+    const objects: BoardObject[] = [
+      { ...tf, id: "a", kind: "stroke", tool: "pen", x: 0, y: 0, points: [1, 2, 3, 4], color: "#ff0000", width: 6, locked: true },
+      { ...tf, id: "h", kind: "image", x: 10, y: 20, w: 300, h: 200, src: PNG_1X2, locked: true },
+    ];
+    const { files } = buildUbz({ title: "T", size, pages: [{ background: "blank", objects }] });
+    const svg = new TextDecoder().decode(files.get("page001.svg") ?? files.get("page000.svg"));
+    expect(svg.match(/ub:locked="true"/g)).toHaveLength(2);
+    expect((await readUbz(sourceOf(files))).pages[0].objects).toEqual(objects);
+  });
+
   it("retrouve un lien vidéo à sa taille, et un son avec son identifiant", async () => {
     const lien: BoardObject = { ...tf, id: "v", kind: "video", x: 40, y: 50, w: 480, h: 270, source: { type: "url", url: "https://www.youtube.com/watch?v=abc" } };
     const son: BoardObject = { ...tf, id: "s", kind: "video", audio: true, x: 0, y: 0, w: 320, h: 64, source: { type: "file", mediaId: "m1", name: "a.mp3" } };
@@ -97,6 +108,13 @@ describe("page réécrite par OpenBoard", () => {
     const doc = await readUbz(sourceOf(openBoardPage(`<foreignObject ub:type="text" width="320" height="44"><itemTextContent>${html}</itemTextContent></foreignObject>`)));
     expect(doc.pages[0].objects[0]).toMatchObject({ kind: "video", audio: true, source: { type: "file", name: "16. NO SCHOOL TODAY.wma" } });
     expect(doc.media.size).toBe(0);
+  });
+
+  it("lit un objet verrouillé dans OpenBoard", async () => {
+    const doc = await readUbz(sourceOf(openBoardPage(
+      `<g ub:z-value="1" ub:locked="true"><polyline points="0,0 1,1" stroke="#000000" stroke-width="2"/></g><g ub:z-value="2"><polyline points="0,0 1,1" stroke="#000000" stroke-width="2"/></g>`
+    )));
+    expect(doc.pages[0].objects.map((o) => !!o.locked)).toEqual([true, false]);
   });
 
   it("réunit les polygones d'un trait en un seul objet plein", async () => {

@@ -107,3 +107,14 @@ describe("parseSession : fichiers invalides", () => {
     expect(currentPageId).toBe("b");
   });
 });
+
+describe("objet verrouillé", () => {
+  it("garde son verrou à l'enregistrement, et seulement la valeur true", () => {
+    const locked: BoardObject = { ...stroke, locked: true };
+    const odd = { ...stroke, id: "x", locked: "oui" };
+    const pages = [{ id: "p", background: "blank", objects: [locked, odd as unknown as BoardObject] }] as Page[];
+    const back = parseSession(serializeSession(pages, "p")).pages[0].objects;
+    expect(back[0]).toEqual(locked);
+    expect(back[1].locked).toBeUndefined();
+  });
+});

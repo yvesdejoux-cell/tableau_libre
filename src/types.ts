@@ -17,6 +17,7 @@ interface Transform {
   scaleX: number;
   scaleY: number;
   rotation: number;
+  locked?: true; // verrouillé : ni déplacé, ni redimensionné, ni effacé par la gomme ou « Tout effacer »
 }
 
 export interface StrokeObject extends Transform {
