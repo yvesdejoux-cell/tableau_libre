@@ -221,7 +221,7 @@ function pageSvg(input: UbzInput, page: UbzInput["pages"][number], index: number
         group(
           o.color,
           (gid, zv) => {
-            const fill = o.fill ? polygon(gid, zv, paths[0], o.fill) : "";
+            const fill = o.fill ? polygon(gid, zv, paths[0], o.fill, o.highlight ? HIGHLIGHT_OPACITY : 1) : "";
             const lines = o.width > 0 ? paths.map((p) => polyline(gid, closed ? [...p, p[0]] : p, o.color, o.width)).join("") : "";
             return fill + lines;
           },

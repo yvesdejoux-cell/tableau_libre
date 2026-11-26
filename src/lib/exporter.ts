@@ -3,6 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import type { BoardObject, Page, VideoObject } from "../types";
 import { drawBackground } from "./backgroundCanvas";
 import { arrowSize, trianglePoints } from "./shapes";
+import { HIGHLIGHT_OPACITY } from "./ubz";
 import { textAttrs } from "./text";
 import { loadFonts } from "./fonts";
 
@@ -87,7 +88,7 @@ function nodeFor(o: Exclude<BoardObject, VideoObject>, images: Map<string, HTMLI
       lineCap: "round",
       lineJoin: "round",
       tension: o.closed ? 0 : 0.4,
-      opacity: o.tool === "highlighter" ? 0.4 : 1,
+      opacity: o.tool === "highlighter" ? HIGHLIGHT_OPACITY : 1,
       globalCompositeOperation: eraser ? "destination-out" : "source-over",
     });
   }
@@ -100,6 +101,7 @@ function nodeFor(o: Exclude<BoardObject, VideoObject>, images: Map<string, HTMLI
       strokeScaleEnabled: false,
       lineCap: "round" as const,
       lineJoin: "round" as const,
+      opacity: o.highlight ? HIGHLIGHT_OPACITY : 1,
     };
     switch (o.shape) {
       case "line":

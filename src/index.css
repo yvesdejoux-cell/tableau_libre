@@ -41,6 +41,19 @@ html, body, #root {
 }
 .tl-chrono-ring { animation: tl-chrono-ring 0.6s ease-in-out infinite; }
 
+/* Licorne : pattes au galop (une foulée = 0,4 s), queue et crinière au vent */
+@keyframes tl-uni-leg {
+  0%, 100% { transform: rotate(30deg); }
+  50% { transform: rotate(-30deg); }
+}
+@keyframes tl-uni-wave {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(9deg); }
+}
+.tl-uni-leg { transform-box: view-box; animation: tl-uni-leg 0.4s ease-in-out infinite; }
+.tl-uni-tail, .tl-uni-mane { transform-box: view-box; animation: tl-uni-wave 0.4s ease-in-out infinite; }
+.tl-uni-mane { animation-duration: 0.8s; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 1ms !important;

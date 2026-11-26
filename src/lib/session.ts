@@ -87,6 +87,7 @@ export function sanitizeObject(o: unknown, assets: Record<string, string> = {}):
           color: str(r.color, "#111827"),
           width: num(r.width, 4),
           ...(typeof r.fill === "string" ? { fill: r.fill } : {}),
+          ...(r.highlight === true ? { highlight: true as const } : {}),
         },
       ];
     }

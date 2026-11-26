@@ -3,7 +3,7 @@ import { nanoid } from "nanoid";
 import { baseWidths } from "../lib/defaults";
 import { DEFAULT_TEXT_SIZE } from "../lib/text";
 import { DEFAULT_STAMP_SIZE, type StampId } from "../lib/stamps";
-import type { BackgroundType, BoardObject, EraserMode, Page, ShapeObject, TextObject, Tool, WidthKey } from "../types";
+import type { BackgroundType, BoardObject, EraserMode, HighlighterMode, Page, ShapeObject, TextObject, Tool, WidthKey } from "../types";
 import { fitView } from "../lib/view";
 import { useWidgetStore } from "./useWidgetStore";
 
@@ -20,6 +20,7 @@ interface BoardState extends Snapshot {
 
   tool: Tool;
   eraserMode: EraserMode;
+  highlighterMode: HighlighterMode;
   color: string;
   baseWidths: Record<WidthKey, number>; // épaisseur « normale » : sert de base aux préréglages
   widths: Record<WidthKey, number>;
@@ -40,6 +41,7 @@ interface BoardState extends Snapshot {
   setInteracting: (id: string | null) => void;
   setTool: (t: Tool) => void;
   setEraserMode: (m: EraserMode) => void;
+  setHighlighterMode: (m: HighlighterMode) => void;
   setColor: (c: string) => void;
   setWidth: (key: WidthKey, w: number) => void;
   applyDefaultWidths: () => void;
@@ -78,6 +80,8 @@ interface BoardState extends Snapshot {
   setBackground: (bg: BackgroundType) => void;
 
   loadSession: (pages: Page[], currentPageId: string) => void;
+  /** Remet un état mémorisé (pages et historique), comme si ce qui a suivi n'avait pas eu lieu. */
+  restore: (saved: Pick<BoardState, "pages" | "currentPageId" | "past" | "future">) => void;
   resetSession: () => void;
 
   undo: () => void;
@@ -133,6 +137,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
 
   tool: "select",
   eraserMode: "object",
+  highlighterMode: "free",
   color: "#111827",
   baseWidths: initialBase,
   widths: { ...initialBase },
@@ -148,6 +153,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   setInteracting: (interactingId) => set({ interactingId }),
   setTool: (tool) => set((s) => ({ tool, selectedId: tool === "select" ? s.selectedId : null, interactingId: null })),
   setEraserMode: (eraserMode) => set({ eraserMode }),
+  setHighlighterMode: (highlighterMode) => set({ highlighterMode }),
   setColor: (color) => {
     const s = get();
     const target = selectColorTarget(s);
@@ -401,6 +407,9 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   // --- Session
   loadSession: (pages, currentPageId) =>
     set({ pages, currentPageId, past: [], future: [], selectedId: null, editingId: null, editBase: null }),
+
+  restore: ({ pages, currentPageId, past, future }) =>
+    set({ pages, currentPageId, past, future, selectedId: null, editingId: null, editBase: null, interactingId: null }),
 
   resetSession: () => {
     const page: Page = { id: nanoid(), objects: [], background: "blank" };

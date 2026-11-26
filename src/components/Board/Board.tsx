@@ -11,6 +11,7 @@ import { preloadBundledFonts } from "../../lib/fonts";
 import { renderObjects } from "../../lib/exporter";
 import { floodRegion, hexToRgb, regionPixels } from "../../lib/floodFill";
 import { stampPng } from "../../lib/stamps";
+import { HIGHLIGHT_OPACITY } from "../../lib/ubz";
 import { PlayButtons, VideoBar, VideosLayer, type LiveVideo } from "../Video/VideosLayer";
 import ObjectBar, { type ScreenBox } from "./ObjectBar";
 import { arrowSize, computeShape, createPreviewNode, trianglePoints, updatePreviewNode, type Pt } from "../../lib/shapes";
@@ -43,6 +44,7 @@ type Drawing =
       constrain: boolean;
       color: string;
       width: number;
+      highlight: boolean; // zone de surligneur
     }
   | {
       kind: "ruled";
@@ -588,21 +590,25 @@ export default function Board() {
     const p = screenToPage(sp); // page
     const scale = useViewStore.getState().s;
 
-    // Formes géométriques
-    if (isShapeTool(t)) {
-      const width = st.widths.shape;
-      const node = createPreviewNode(t, st.color, width);
+    // Formes géométriques, et zones du surligneur (rectangle ou rond, pleines et transparentes)
+    const zone = t === "highlighter" && st.highlighterMode !== "free" ? st.highlighterMode : null;
+    if (isShapeTool(t) || zone) {
+      const shape = zone ?? (t as ShapeTool);
+      const width = zone ? 0 : st.widths.shape;
+      const node = createPreviewNode(shape, st.color, width);
+      if (zone) node.setAttrs({ fill: st.color, strokeEnabled: false, opacity: HIGHLIGHT_OPACITY });
       liveRef.current!.add(node);
       drawing.current = {
         kind: "shape",
         pointerId: e.pointerId,
-        shape: t,
+        shape,
         node,
         start: p,
         end: p,
         constrain: e.shiftKey,
         color: st.color,
         width,
+        highlight: !!zone,
       };
       return;
     }
@@ -628,7 +634,7 @@ export default function Board() {
           strokeWidth: width,
           lineCap: "round",
           lineJoin: "round",
-          opacity: t === "highlighter" ? 0.4 : 1,
+          opacity: t === "highlighter" ? HIGHLIGHT_OPACITY : 1,
           listening: false,
         });
         liveRef.current!.add(line);
@@ -659,7 +665,7 @@ export default function Board() {
       lineCap: "round",
       lineJoin: "round",
       tension: 0.4,
-      opacity: t === "highlighter" ? 0.4 : 1,
+      opacity: t === "highlighter" ? HIGHLIGHT_OPACITY : 1,
       globalCompositeOperation: isEraser ? "destination-out" : "source-over",
       listening: false,
     });
@@ -784,7 +790,15 @@ export default function Board() {
       } else {
         const g = computeShape(d.shape, d.start, d.end, d.constrain);
         if (Math.hypot(g.w, g.h) >= 4) {
-          addObject({ ...base, kind: "shape", shape: d.shape, ...g, color: d.color, width: d.width });
+          addObject({
+            ...base,
+            kind: "shape",
+            shape: d.shape,
+            ...g,
+            color: d.color,
+            width: d.width,
+            ...(d.highlight ? { fill: d.color, highlight: true as const } : {}),
+          });
         }
       }
     }
@@ -896,7 +910,7 @@ export default function Board() {
           lineCap="round"
           lineJoin="round"
           tension={o.closed ? 0 : 0.4}
-          opacity={o.tool === "highlighter" ? 0.4 : 1}
+          opacity={o.tool === "highlighter" ? HIGHLIGHT_OPACITY : 1}
           globalCompositeOperation={isEraserStroke ? "destination-out" : "source-over"}
           listening={!isEraserStroke}
           draggable={isSelect && !pinching && !isEraserStroke && !o.locked}
@@ -913,6 +927,7 @@ export default function Board() {
         hitStrokeWidth: hit(o.width),
         lineCap: "round" as const,
         lineJoin: "round" as const,
+        opacity: o.highlight ? HIGHLIGHT_OPACITY : 1,
       };
       // Intérieur saisissable uniquement en mode Sélection
       const hitFill = isSelect || isFill ? "transparent" : undefined;

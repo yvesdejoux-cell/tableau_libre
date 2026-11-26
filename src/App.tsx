@@ -6,6 +6,7 @@ import PageArrows from "./components/PageSorter/PageArrows";
 import PageSorter from "./components/PageSorter/PageSorter";
 import TextEditor from "./components/Text/TextEditor";
 import Chronometer from "./components/Timer/Chronometer";
+import Unicorn from "./components/Unicorn/Unicorn";
 import WidgetsLayer from "./components/Widgets/WidgetsLayer";
 import ZoomControls from "./components/Zoom/ZoomControls";
 import { useAutosave } from "./hooks/useAutosave";
@@ -49,6 +50,7 @@ export default function App() {
           <ModeNotice />
         </>
       )}
+      <Unicorn />
       <CaptureOverlay />
       <AppDialog />
     </div>

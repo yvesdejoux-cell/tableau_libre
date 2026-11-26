@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Blinds, Timer, ChevronDown, ChevronUp, Circle, Clapperboard, DraftingCompass, Eraser, Flashlight, Gauge, Hand, Highlighter, PaintBucket, Stamp,
-  ImagePlus, Link2, MousePointer2, MoveUpRight, Pen, Redo2, Ruler, Shapes, Slash, Square, Trash2, Type, Undo2,
+  ImagePlus, Link2, MousePointer2, RectangleHorizontal, MoveUpRight, Pen, Redo2, Ruler, Shapes, Slash, Square, Trash2, Type, Undo2,
 } from "lucide-react";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 import VideoLinkDialog from "../Video/VideoLinkDialog";
@@ -16,7 +16,7 @@ import { MEDIA_ACCEPT, importMediaFiles, pickAndImportMedia } from "../../lib/im
 import { selectActiveText, selectColorTarget, selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import { useViewStore } from "../../store/useViewStore";
 import { useWidgetStore } from "../../store/useWidgetStore";
-import { SHAPE_TOOLS, isShapeTool, widthKeyOf, type ShapeTool } from "../../types";
+import { SHAPE_TOOLS, isShapeTool, widthKeyOf, type HighlighterMode, type ShapeTool } from "../../types";
 
 const COLORS = ["#111827", "#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6", "#a855f7", "#ffffff"];
 
@@ -26,6 +26,13 @@ const SHAPE_META: Record<ShapeTool, { label: string; icon: ReactNode }> = {
   rect: { label: "Rectangle", icon: <Square size={22} /> },
   ellipse: { label: "Ellipse", icon: <Circle size={22} /> },
 };
+
+/** Surligneur : à main levée, ou zone rectangulaire / ronde posée d'un glissement. */
+const HIGHLIGHTER_MODES: { mode: HighlighterMode; label: string; icon: ReactNode }[] = [
+  { mode: "free", label: "Surligneur classique", icon: <Highlighter size={18} /> },
+  { mode: "rect", label: "Surligner un rectangle", icon: <RectangleHorizontal size={18} /> },
+  { mode: "ellipse", label: "Surligner un rond", icon: <Circle size={18} /> },
+];
 
 /** Équerre : triangle rectangle évidé (lucide n'en propose pas), dans le style de ses icônes. */
 function SetSquareIcon() {
@@ -210,6 +217,26 @@ export default function FloatingToolbar() {
             />
           )}
 
+          {s.tool === "highlighter" && (
+            <div className="grid w-full grid-cols-3 gap-0.5 pt-1">
+              {HIGHLIGHTER_MODES.map((m) => (
+                <button
+                  key={m.mode}
+                  type="button"
+                  title={m.label}
+                  aria-label={m.label}
+                  aria-pressed={s.highlighterMode === m.mode}
+                  onClick={() => s.setHighlighterMode(m.mode)}
+                  className={`flex h-[30px] items-center justify-center rounded-lg ${
+                    s.highlighterMode === m.mode ? "bg-blue-100 text-blue-700" : "text-slate-500 hover:bg-slate-100"
+                  }`}
+                >
+                  {m.icon}
+                </button>
+              ))}
+            </div>
+          )}
+
           {s.tool === "eraser" && (
             <div className="flex w-full flex-col gap-1 pt-1">
               {(["object", "pixel"] as const).map((m) => (
@@ -276,7 +303,7 @@ export default function FloatingToolbar() {
           )}
 
           {/* Épaisseurs */}
-          {widthKey && (
+          {widthKey && !(s.tool === "highlighter" && s.highlighterMode !== "free") && (
             <div className="grid grid-cols-2 gap-1.5 pt-1">
               {presets(s.baseWidths[widthKey]).map((w, _, all) => (
                 <button

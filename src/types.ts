@@ -1,6 +1,8 @@
 export type ShapeTool = "line" | "arrow" | "rect" | "ellipse";
 export type Tool = "select" | "pan" | "text" | "pen" | "highlighter" | "eraser" | "fill" | "stamp" | ShapeTool;
 export type EraserMode = "object" | "pixel";
+/** Surligneur : à main levée, ou zone rectangulaire / ronde posée d'un glissement. */
+export type HighlighterMode = "free" | "rect" | "ellipse";
 export type BackgroundType = "blank" | "black" | "grid" | "seyes" | "lines" | "staff";
 
 /** Clé de la largeur de trait mémorisée dans le store (les 4 formes partagent "shape"). */
@@ -46,6 +48,7 @@ export interface ShapeObject extends Transform {
   color: string;
   width: number;
   fill?: string; // absent : forme vide
+  highlight?: true; // zone de surligneur : pleine, transparente, sans contour
 }
 
 export interface ImageObject extends Transform {
