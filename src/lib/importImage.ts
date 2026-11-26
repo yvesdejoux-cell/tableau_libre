@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { useBoardStore } from "../store/useBoardStore";
-import { screenToPage } from "../store/useViewStore";
+import { screenToPage, visibleCenter } from "../store/useViewStore";
 import { PAGE_H, PAGE_W } from "./view";
 
 const MAX_PX = 2048;
@@ -46,7 +46,7 @@ async function rasterize(file: File): Promise<{ src: string; w: number; h: numbe
 
 /** Insère les images sur la page courante. `atScreen` : point de dépôt en pixels écran (sinon centre de la page). */
 export async function importImageFiles(files: File[], atScreen?: { x: number; y: number }) {
-  const center = atScreen ? screenToPage(atScreen) : { x: PAGE_W / 2, y: PAGE_H / 2 };
+  const center = atScreen ? screenToPage(atScreen) : visibleCenter();
   let i = 0;
 
   for (const file of files.filter(isAcceptedImage)) {

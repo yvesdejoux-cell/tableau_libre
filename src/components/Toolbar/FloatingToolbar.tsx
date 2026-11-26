@@ -16,6 +16,7 @@ import { MEDIA_ACCEPT, importMediaFiles, pickAndImportMedia } from "../../lib/im
 import { selectActiveText, selectColorTarget, selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import { useViewStore } from "../../store/useViewStore";
 import { useWidgetStore } from "../../store/useWidgetStore";
+import { useSettingsStore, type HideableTool } from "../../store/useSettingsStore";
 import { SHAPE_TOOLS, isShapeTool, widthKeyOf, type HighlighterMode, type ShapeTool } from "../../types";
 
 const COLORS = ["#111827", "#ef4444", "#f97316", "#eab308", "#22c55e", "#3b82f6", "#a855f7", "#ffffff"];
@@ -35,7 +36,7 @@ const HIGHLIGHTER_MODES: { mode: HighlighterMode; label: string; icon: ReactNode
 ];
 
 /** Équerre : triangle rectangle évidé (lucide n'en propose pas), dans le style de ses icônes. */
-function SetSquareIcon() {
+export function SetSquareIcon() {
   return (
     <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 3v18h17Z" />
@@ -78,6 +79,8 @@ export default function FloatingToolbar() {
   const [stampAnchor, setStampAnchor] = useState<DOMRect | null>(null);
 
   const s = useBoardStore();
+  const hiddenTools = useSettingsStore((st) => st.hiddenTools);
+  const shown = (t: HideableTool) => !hiddenTools.includes(t); // décoché dans « Personnaliser » : masqué
   const hasObjects = useBoardStore((st) => selectCurrentPage(st).objects.some((o) => !o.locked)); // les verrouillés restent
   const widthKey = widthKeyOf(s.tool);
   const shapeActive = isShapeTool(s.tool);
@@ -153,40 +156,58 @@ export default function FloatingToolbar() {
       </div>
 
         <div className="mt-1 flex flex-col items-center gap-1">
-          <ToolButton label="Sélection" shortcut="V" active={s.tool === "select"} onClick={() => s.setTool("select")}>
-            <MousePointer2 size={24} />
-          </ToolButton>
-          <ToolButton label="Déplacer la page" shortcut="M, ou Espace maintenu" active={s.tool === "pan"} onClick={() => s.setTool("pan")}>
-            <Hand size={24} />
-          </ToolButton>
-          <ToolButton label="Texte" shortcut="T" active={s.tool === "text"} onClick={() => s.setTool("text")}>
-            <Type size={24} />
-          </ToolButton>
-          <ToolButton label="Stylo" shortcut="S" active={s.tool === "pen"} onClick={() => s.setTool("pen")}>
-            <Pen size={24} />
-          </ToolButton>
-          <ToolButton label="Surligneur" shortcut="F" active={s.tool === "highlighter"} onClick={() => s.setTool("highlighter")}>
-            <Highlighter size={24} />
-          </ToolButton>
-          <ToolButton label="Gomme" shortcut="G" active={s.tool === "eraser"} onClick={() => s.setTool("eraser")}>
-            <Eraser size={24} />
-          </ToolButton>
-          <ToolButton
-            label="Formes"
-            shortcut="R"
-            active={shapeActive}
-            onClick={() => s.setTool(shapeActive ? s.tool : lastShape)}
-          >
-            <Shapes size={24} />
-          </ToolButton>
+          {shown("select") && (
+            <ToolButton label="Sélection" shortcut="V" active={s.tool === "select"} onClick={() => s.setTool("select")}>
+              <MousePointer2 size={24} />
+            </ToolButton>
+          )}
+          {shown("pan") && (
+            <ToolButton label="Déplacer la page" shortcut="M, ou Espace maintenu" active={s.tool === "pan"} onClick={() => s.setTool("pan")}>
+              <Hand size={24} />
+            </ToolButton>
+          )}
+          {shown("text") && (
+            <ToolButton label="Texte" shortcut="T" active={s.tool === "text"} onClick={() => s.setTool("text")}>
+              <Type size={24} />
+            </ToolButton>
+          )}
+          {shown("pen") && (
+            <ToolButton label="Stylo" shortcut="S" active={s.tool === "pen"} onClick={() => s.setTool("pen")}>
+              <Pen size={24} />
+            </ToolButton>
+          )}
+          {shown("highlighter") && (
+            <ToolButton label="Surligneur" shortcut="F" active={s.tool === "highlighter"} onClick={() => s.setTool("highlighter")}>
+              <Highlighter size={24} />
+            </ToolButton>
+          )}
+          {shown("eraser") && (
+            <ToolButton label="Gomme" shortcut="G" active={s.tool === "eraser"} onClick={() => s.setTool("eraser")}>
+              <Eraser size={24} />
+            </ToolButton>
+          )}
+          {shown("shapes") && (
+            <ToolButton
+              label="Formes"
+              shortcut="R"
+              active={shapeActive}
+              onClick={() => s.setTool(shapeActive ? s.tool : lastShape)}
+            >
+              <Shapes size={24} />
+            </ToolButton>
+          )}
 
-          <ToolButton label="Remplissage" shortcut="P" active={s.tool === "fill"} onClick={() => s.setTool("fill")}>
-            <PaintBucket size={24} />
-          </ToolButton>
+          {shown("fill") && (
+            <ToolButton label="Remplissage" shortcut="P" active={s.tool === "fill"} onClick={() => s.setTool("fill")}>
+              <PaintBucket size={24} />
+            </ToolButton>
+          )}
 
-          <ToolButton label="Tampon" active={s.tool === "stamp"} onClick={() => s.setTool("stamp")}>
-            <Stamp size={24} />
-          </ToolButton>
+          {shown("stamp") && (
+            <ToolButton label="Tampon" active={s.tool === "stamp"} onClick={() => s.setTool("stamp")}>
+              <Stamp size={24} />
+            </ToolButton>
+          )}
 
           {s.tool === "stamp" && (
             <button
@@ -330,31 +351,47 @@ export default function FloatingToolbar() {
 
           <hr className="my-1 w-full border-slate-200" />
 
-          <ToolButton label="Règle" active={rulerOn} onClick={toggleRuler}>
-            <Ruler size={22} />
-          </ToolButton>
-          <ToolButton label="Équerre" active={squareOn} onClick={toggleSquare}>
-            <SetSquareIcon />
-          </ToolButton>
-          <ToolButton label="Rapporteur" active={protractorOn} onClick={toggleProtractor}>
-            <Gauge size={22} />
-          </ToolButton>
-          <ToolButton label="Compas" active={compassOn} onClick={toggleCompass}>
-            <DraftingCompass size={22} />
-          </ToolButton>
-          <ToolButton label="Rideau" active={shadeOn} onClick={toggleShade}>
-            <Blinds size={22} />
-          </ToolButton>
-          <ToolButton label="Projecteur" active={spotlightOn} onClick={toggleSpotlight}>
-            <Flashlight size={22} />
-          </ToolButton>
-          <ToolButton label="Chronomètre" active={chronoOn} onClick={toggleChrono}>
-            <Timer size={22} />
-          </ToolButton>
+          {shown("ruler") && (
+            <ToolButton label="Règle" active={rulerOn} onClick={toggleRuler}>
+              <Ruler size={22} />
+            </ToolButton>
+          )}
+          {shown("square") && (
+            <ToolButton label="Équerre" active={squareOn} onClick={toggleSquare}>
+              <SetSquareIcon />
+            </ToolButton>
+          )}
+          {shown("protractor") && (
+            <ToolButton label="Rapporteur" active={protractorOn} onClick={toggleProtractor}>
+              <Gauge size={22} />
+            </ToolButton>
+          )}
+          {shown("compass") && (
+            <ToolButton label="Compas" active={compassOn} onClick={toggleCompass}>
+              <DraftingCompass size={22} />
+            </ToolButton>
+          )}
+          {shown("shade") && (
+            <ToolButton label="Rideau" active={shadeOn} onClick={toggleShade}>
+              <Blinds size={22} />
+            </ToolButton>
+          )}
+          {shown("spotlight") && (
+            <ToolButton label="Projecteur" active={spotlightOn} onClick={toggleSpotlight}>
+              <Flashlight size={22} />
+            </ToolButton>
+          )}
+          {shown("chrono") && (
+            <ToolButton label="Chronomètre" active={chronoOn} onClick={toggleChrono}>
+              <Timer size={22} />
+            </ToolButton>
+          )}
 
-          <ToolButton label="Importer une image" onClick={() => fileRef.current?.click()}>
-            <ImagePlus size={22} />
-          </ToolButton>
+          {shown("image") && (
+            <ToolButton label="Importer une image" onClick={() => fileRef.current?.click()}>
+              <ImagePlus size={22} />
+            </ToolButton>
+          )}
           <input
             ref={fileRef}
             type="file"
@@ -367,12 +404,14 @@ export default function FloatingToolbar() {
               if (files.length) void importImageFiles(files);
             }}
           />
-          <ToolButton
-            label="Importer une vidéo ou un son"
-            onClick={() => (IS_TAURI ? void pickAndImportMedia() : videoRef.current?.click())}
-          >
-            <Clapperboard size={22} />
-          </ToolButton>
+          {shown("media") && (
+            <ToolButton
+              label="Importer une vidéo ou un son"
+              onClick={() => (IS_TAURI ? void pickAndImportMedia() : videoRef.current?.click())}
+            >
+              <Clapperboard size={22} />
+            </ToolButton>
+          )}
           <input
             ref={videoRef}
             type="file"
@@ -385,9 +424,11 @@ export default function FloatingToolbar() {
               if (files.length) void importMediaFiles(files);
             }}
           />
-          <ToolButton label="Insérer un lien vidéo" onClick={() => setLinkOpen(true)}>
-            <Link2 size={22} />
-          </ToolButton>
+          {shown("link") && (
+            <ToolButton label="Insérer un lien vidéo" onClick={() => setLinkOpen(true)}>
+              <Link2 size={22} />
+            </ToolButton>
+          )}
           {linkOpen && <VideoLinkDialog onClose={() => setLinkOpen(false)} />}
 
           <ToolButton label="Annuler" shortcut="Ctrl+Z" onClick={s.undo} disabled={!s.past.length}>
@@ -396,9 +437,11 @@ export default function FloatingToolbar() {
           <ToolButton label="Rétablir" shortcut="Ctrl+Y" onClick={s.redo} disabled={!s.future.length}>
             <Redo2 size={22} />
           </ToolButton>
-          <ToolButton label="Tout effacer" onClick={s.clear} disabled={!hasObjects}>
-            <Trash2 size={22} />
-          </ToolButton>
+          {shown("clear") && (
+            <ToolButton label="Tout effacer" onClick={s.clear} disabled={!hasObjects}>
+              <Trash2 size={22} />
+            </ToolButton>
+          )}
         </div>
         {more.down && (
           <button type="button" tabIndex={-1} aria-label="Outils suivants" title="Outils suivants" onClick={() => scrollBy(1)} className="tl-more sticky -bottom-1.5 z-10 -mx-1.5 -mb-1.5 -mt-8 flex h-8 w-[calc(100%+12px)] items-end justify-center rounded-b-2xl bg-gradient-to-t from-white via-white/90 to-transparent pb-0.5 text-slate-500">

@@ -78,6 +78,8 @@ interface BoardState extends Snapshot {
   removePage: (id: string) => void;
   reorderPages: (from: number, to: number) => void;
   setBackground: (bg: BackgroundType) => void;
+  /** Passe une page en double hauteur, ou la ramène en hauteur simple (annulable). */
+  setPageTall: (id: string, tall: boolean) => void;
 
   loadSession: (pages: Page[], currentPageId: string) => void;
   /** Remet un état mémorisé (pages et historique), comme si ce qui a suivi n'avait pas eu lieu. */
@@ -402,6 +404,15 @@ export const useBoardStore = create<BoardState>((set, get) => ({
         pages: mapCurrent(s, (p) => ({ ...p, background })),
         color,
       };
+    }),
+
+  setPageTall: (id, tall) =>
+    set((s) => {
+      const page = s.pages.find((p) => p.id === id);
+      if (!page || !!page.tall === tall) return s;
+      const { tall: _, ...rest } = page;
+      const next: Page = tall ? { ...rest, tall: true } : rest;
+      return { past: pushPast(s), future: [], pages: s.pages.map((p) => (p.id === id ? next : p)) };
     }),
 
   // --- Session

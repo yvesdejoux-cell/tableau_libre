@@ -40,6 +40,18 @@ describe("serializeSession / parseSession", () => {
   });
 });
 
+describe("pages double hauteur", () => {
+  it("garde la double hauteur à l'enregistrement, et seulement sur les pages concernées", () => {
+    const pages: Page[] = [
+      { id: "a", background: "blank", objects: [], tall: true },
+      { id: "b", background: "grid", objects: [] },
+    ];
+    const back = parseSession(serializeSession(pages, "a")).pages;
+    expect(back.map((p) => !!p.tall)).toEqual([true, false]);
+    expect("tall" in back[1]).toBe(false);
+  });
+});
+
 describe("parseSession : fichiers invalides", () => {
   it.each([
     ["pas du JSON", "{oups", /illisible/],

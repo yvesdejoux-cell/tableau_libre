@@ -5,7 +5,7 @@ import { BACKGROUND_LABELS } from "./backgrounds";
 import { MIN_TEXT_W, clampFontSize } from "./text";
 import { HIGHLIGHT_OPACITY, TEXT_MARGIN, TL_NS, UB_NS } from "./ubz";
 import { parseVideoLink } from "./videoLinks";
-import { PAGE_H, PAGE_W } from "./view";
+import { PAGE_H, PAGE_W, TALL_H } from "./view";
 
 /**
  * Lecture du format UBZ. Un objet écrit par Tableau Libre et non réécrit par OpenBoard est repris tel quel
@@ -150,9 +150,12 @@ async function readPage(svg: string, source: UbzSource, pg: number, media: Map<s
   const W = w0 > 0 ? w0 : PAGE_W;
   const H = h0 > 0 ? h0 : PAGE_H;
   // Origine au centre de la page ; une page d'une autre taille est mise à l'échelle et centrée, comme à l'import GWB
-  const k = Math.min(PAGE_W / W, PAGE_H / H);
+  // Page plutôt haute que large (une page double hauteur, un document en portrait) : page double hauteur
+  const tall = H / W > 0.75;
+  const PH = tall ? TALL_H : PAGE_H;
+  const k = Math.min(PAGE_W / W, PH / H);
   const mapX = (x: number) => PAGE_W / 2 + x * k;
-  const mapY = (y: number) => PAGE_H / 2 + y * k;
+  const mapY = (y: number) => PH / 2 + y * k;
   const toPage = (r: Pt[]): Pt[] => r.map(([x, y]) => [mapX(x), mapY(y)]);
 
   const mediaIdFor = (href: string) => {
@@ -349,7 +352,7 @@ async function readPage(svg: string, source: UbzSource, pg: number, media: Map<s
   if (read.every((r) => r.index !== null)) read.sort((a, b) => a.index! - b.index!);
   const objects = read.map((r) => r.o);
   return {
-    page: { id: nanoid(), background: backgroundOf(root), objects },
+    page: { id: nanoid(), background: backgroundOf(root), objects, ...(tall ? { tall: true as const } : {}) },
     current: root.getAttributeNS(TL_NS, "current-page") === "true",
   };
 }

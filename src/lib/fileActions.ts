@@ -13,7 +13,7 @@ import { clearRecovery } from "./recovery";
 import { parseSession } from "./session";
 import { decodeSessionFile } from "./sessionFile";
 import { openUbzFile, readUbzBlob, ubzBlob, writeUbzFile } from "./ubzFile";
-import { PAGE_H, PAGE_W } from "./view";
+import { PAGE_W, pageHeight } from "./view";
 
 const UBZ = [{ name: "Document OpenBoard", extensions: ["ubz"] }];
 const IWB = { name: `Ancienne session ${APP_NAME}`, extensions: ["iwb"] };
@@ -162,10 +162,9 @@ export async function saveSession(saveAs = false): Promise<boolean> {
 export async function exportPdf(pages: Page[] = useBoardStore.getState().pages) {
   const { name, setBusy } = useSessionStore.getState();
   const w = PAGE_W;
-  const h = PAGE_H;
   try {
     setBusy("Export PDF…");
-    const bytes = await buildPdf(pages, w, h, (i, n) => setBusy(`Export PDF : page ${i}/${n}`));
+    const bytes = await buildPdf(pages, w, (i, n) => setBusy(`Export PDF : page ${i}/${n}`));
     await saveFile({ defaultName: `${name}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }], content: bytes });
   } catch (e) {
     await showError(errMsg(e, "Export PDF impossible."));
@@ -179,7 +178,6 @@ export async function exportPng() {
   const { pages } = useBoardStore.getState();
   const { name, setBusy } = useSessionStore.getState();
   const w = PAGE_W;
-  const h = PAGE_H;
   const filters = [{ name: "Image PNG", extensions: ["png"] }];
   const nameFor = (base: string, i: number) => (pages.length > 1 ? `${base}-page${i + 1}.png` : `${base}.png`);
   try {
@@ -197,7 +195,7 @@ export async function exportPng() {
     }
     for (let i = 0; i < pages.length; i++) {
       setBusy(`Export PNG : page ${i + 1}/${pages.length}`);
-      const canvas = await renderPage(pages[i], w, h, exportPixelRatio(w));
+      const canvas = await renderPage(pages[i], w, pageHeight(pages[i]), exportPixelRatio(w));
       await saveFile({
         defaultName: nameFor(name, i),
         filters,

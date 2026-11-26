@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { nanoid } from "nanoid";
-import { useBoardStore } from "../store/useBoardStore";
+import { selectCurrentPage, useBoardStore } from "../store/useBoardStore";
 import { useModeStore } from "../store/useModeStore";
 import { useViewStore } from "../store/useViewStore";
 import type { Page, Tool } from "../types";
 import { IS_TAURI, showError } from "./files";
-import { PAGE_H, PAGE_W } from "./view";
+import { PAGE_W, pageHeight } from "./view";
 
 /**
  * Deux modes d'affichage :
@@ -91,11 +91,12 @@ function placeCapture(c: NonNullable<ReturnType<typeof useModeStore.getState>["c
   const { s, x, y } = useViewStore.getState();
   let w = c.rect.w / s;
   let h = c.rect.h / s;
-  const k = Math.min(1, PAGE_W / w, PAGE_H / h); // réduite seulement si elle dépasse la page
+  const ph = pageHeight(selectCurrentPage(useBoardStore.getState()));
+  const k = Math.min(1, PAGE_W / w, ph / h); // réduite seulement si elle dépasse la page
   w *= k;
   h *= k;
   const px = Math.min(Math.max(0, (c.rect.x - x) / s), PAGE_W - w);
-  const py = Math.min(Math.max(0, (c.rect.y - y) / s), PAGE_H - h);
+  const py = Math.min(Math.max(0, (c.rect.y - y) / s), ph - h);
   const id = nanoid();
   const board = useBoardStore.getState();
   board.addObject({ id, kind: "image", src: c.src, x: px, y: py, w, h, scaleX: 1, scaleY: 1, rotation: 0 });

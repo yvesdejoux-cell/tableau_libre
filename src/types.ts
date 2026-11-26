@@ -98,4 +98,5 @@ export interface Page {
   id: string;
   objects: BoardObject[];
   background: BackgroundType;
+  tall?: true; // double hauteur (1920 × 2160), parcourue avec l'ascenseur
 }

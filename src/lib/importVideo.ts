@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { nanoid } from "nanoid";
 import { useBoardStore } from "../store/useBoardStore";
 import { useSessionStore } from "../store/useSessionStore";
-import { screenToPage } from "../store/useViewStore";
+import { screenToPage, visibleCenter } from "../store/useViewStore";
 import type { VideoObject } from "../types";
 import { basename, showError } from "./files";
 import { addMedia, addMediaPath } from "./media";
@@ -247,7 +247,7 @@ async function importEach<T extends { name: string; type?: string }>(
   setBusy(null);
 }
 
-const centerOf = (atScreen?: { x: number; y: number }) => (atScreen ? screenToPage(atScreen) : { x: PAGE_W / 2, y: PAGE_H / 2 });
+const centerOf = (atScreen?: { x: number; y: number }) => (atScreen ? screenToPage(atScreen) : visibleCenter());
 
 /** Fichiers déposés (ou choisis dans le navigateur) : leur chemin est inconnu, leur contenu sera écrit à l'enregistrement. */
 export async function importMediaFiles(files: File[], atScreen?: { x: number; y: number }) {
@@ -293,5 +293,5 @@ export async function pickMediaFile(name: string): Promise<string | null> {
 
 /** Insère une vidéo en ligne (au format 16:9, redimensionnable ensuite). */
 export function insertVideoLink(url: string) {
-  place({ type: "url", url }, 16, 9, { x: PAGE_W / 2, y: PAGE_H / 2 });
+  place({ type: "url", url }, 16, 9, visibleCenter());
 }

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
+  Settings2,
   ChevronDown, FileDown, FilePlus, FileText, FolderOpen, ImageDown, Loader2, Maximize, Ruler, Save, SaveAll,
 } from "lucide-react";
 import { useDraggable } from "../../hooks/useDraggable";
@@ -8,6 +9,7 @@ import { toggleFullscreen } from "../../lib/windowing";
 import { DESKTOP_UI } from "../../lib/files";
 import { useSessionStore } from "../../store/useSessionStore";
 import CalibrationDialog from "../Calibration/CalibrationDialog";
+import CustomizeDialog from "../Settings/CustomizeDialog";
 import ExportPdfDialog from "./ExportPdfDialog";
 import { useBoardStore } from "../../store/useBoardStore";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
@@ -32,6 +34,7 @@ function Item(props: { icon: ReactNode; label: string; hint?: string; disabled?:
 export default function FileMenu() {
   const [open, setOpen] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
   // À gauche des boutons du coin haut droit : trois dans la version bureau, un seul (plein écran) sur le web
   const drag = useDraggable("bouton-fichier", (w) => ({ x: window.innerWidth - w - (DESKTOP_UI ? 184 : 72), y: 16 }));
@@ -122,11 +125,20 @@ export default function FileMenu() {
                 setCalibrating(true);
               }}
             />
+            <Item
+              icon={<Settings2 size={20} />}
+              label="Personnaliser…"
+              onClick={() => {
+                setOpen(false);
+                setCustomizing(true);
+              }}
+            />
           </div>
         </>
       )}
 
       {calibrating && <CalibrationDialog onClose={() => setCalibrating(false)} />}
+      {customizing && <CustomizeDialog onClose={() => setCustomizing(false)} />}
       {pdfOpen && (
         <ExportPdfDialog
           onClose={() => setPdfOpen(false)}

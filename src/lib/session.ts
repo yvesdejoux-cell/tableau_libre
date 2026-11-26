@@ -14,7 +14,7 @@ export interface SessionFile {
   savedAt: string;
   pageSize: { w: number; h: number };
   currentPageIndex: number;
-  pages: { id: string; background: BackgroundType; objects: BoardObject[] }[];
+  pages: { id: string; background: BackgroundType; tall?: true; objects: BoardObject[] }[];
   assets: Record<string, string>; // id → data URL
 }
 
@@ -41,6 +41,7 @@ export function serializeSession(pages: Page[], currentPageId: string): string {
     pages: pages.map((p) => ({
       id: p.id,
       background: p.background,
+      ...(p.tall ? { tall: true as const } : {}),
       objects: p.objects.map((o) => (o.kind === "image" ? { ...o, src: ref(o.src) } : o)),
     })),
     assets,
@@ -167,6 +168,7 @@ export function parseSession(text: string): { pages: Page[]; currentPageId: stri
   const pages: Page[] = f.pages.map((p) => ({
     id: str(p?.id, nanoid()),
     background: BACKGROUNDS.includes(p?.background as BackgroundType) ? (p.background as BackgroundType) : "blank",
+    ...(p?.tall === true ? { tall: true as const } : {}),
     objects: (Array.isArray(p?.objects) ? p.objects : []).flatMap((o) => sanitizeObject(o, assets)),
   }));
 

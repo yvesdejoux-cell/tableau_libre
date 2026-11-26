@@ -20,7 +20,7 @@ export const HIGHLIGHT_OPACITY = 0.4;
 export interface UbzInput {
   title: string;
   size: { w: number; h: number };
-  pages: Pick<Page, "objects" | "background">[];
+  pages: Pick<Page, "objects" | "background" | "tall">[];
   currentIndex?: number;
   /** Sons et vidéos dont le fichier est disponible, par mediaId : leur nom donne l'extension. */
   media?: Map<string, { name: string }>;
@@ -164,7 +164,7 @@ function objectAttr(o: BoardObject, index: number): string {
 
 function pageSvg(input: UbzInput, page: UbzInput["pages"][number], index: number, out: UbzResult, warn: (m: string) => void): string {
   const W = input.size.w;
-  const H = input.size.h;
+  const H = page.tall ? input.size.h * 2 : input.size.h; // page double hauteur : deux écrans l'un sous l'autre
   const ox = W / 2;
   const oy = H / 2;
   const dark = page.background === "black";

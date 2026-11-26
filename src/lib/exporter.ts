@@ -5,6 +5,7 @@ import { drawBackground } from "./backgroundCanvas";
 import { arrowSize, trianglePoints } from "./shapes";
 import { HIGHLIGHT_OPACITY } from "./ubz";
 import { textAttrs } from "./text";
+import { pageHeight } from "./view";
 import { loadFonts } from "./fonts";
 
 /** Limite la taille du rendu (~4000 px de large) pour rester sûr sur tous les moteurs web. */
@@ -180,21 +181,24 @@ export function canvasToPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   });
 }
 
-/** PDF : une page par page du tableau, à la taille de l'écran (px CSS → points : × 0,75). */
+/**
+ * PDF : une page par page du tableau, à la taille de l'écran (px CSS → points : × 0,75).
+ * Une page double hauteur donne une seule page en portrait (1920 × 2160).
+ */
 export async function buildPdf(
   pages: Page[],
   w: number,
-  h: number,
   onProgress?: (done: number, total: number) => void
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  const pw = w * 0.75;
-  const ph = h * 0.75;
   const ratio = exportPixelRatio(w);
 
   for (let i = 0; i < pages.length; i++) {
     onProgress?.(i + 1, pages.length);
     await new Promise((r) => setTimeout(r, 0)); // laisse l'interface se rafraîchir
+    const h = pageHeight(pages[i]);
+    const pw = w * 0.75;
+    const ph = h * 0.75;
     const png = await canvasToPng(await renderPage(pages[i], w, h, ratio));
     const img = await pdf.embedPng(png);
     pdf.addPage([pw, ph]).drawImage(img, { x: 0, y: 0, width: pw, height: ph });

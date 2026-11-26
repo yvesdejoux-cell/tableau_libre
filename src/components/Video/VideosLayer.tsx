@@ -6,7 +6,8 @@ import { forgetMediaUrl, mediaUrl, setMediaBlob, setMediaPath } from "../../lib/
 import { useSessionStore } from "../../store/useSessionStore";
 import { parseVideoLink } from "../../lib/videoLinks";
 import { useEmbedSrc } from "../../lib/localHttp";
-import { PAGE_H, PAGE_W, type View } from "../../lib/view";
+import { PAGE_W, type View } from "../../lib/view";
+import { useViewStore } from "../../store/useViewStore";
 import { useBoardStore } from "../../store/useBoardStore";
 import type { VideoObject } from "../../types";
 
@@ -71,11 +72,12 @@ function EmbedFrame({ className, src }: { className: string; src: string }) {
 /** Les vidéos, sous le canvas transparent : les annotations restent par-dessus, même en lecture. */
 export function VideosLayer(props: { videos: VideoObject[]; view: View; live: LiveVideo | null; interactingId: string | null }) {
   const { videos, view, live, interactingId } = props;
+  const ph = useViewStore((s) => s.ph);
   if (!videos.length) return null;
   return (
     <div
       className="pointer-events-none absolute overflow-hidden"
-      style={{ left: view.x, top: view.y, width: PAGE_W * view.s, height: PAGE_H * view.s }}
+      style={{ left: view.x, top: view.y, width: PAGE_W * view.s, height: ph * view.s }}
     >
       {videos.map((o) => {
         const g = live?.id === o.id ? live : o;

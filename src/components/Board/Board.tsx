@@ -16,7 +16,8 @@ import { PlayButtons, VideoBar, VideosLayer, type LiveVideo } from "../Video/Vid
 import ObjectBar, { type ScreenBox } from "./ObjectBar";
 import { arrowSize, computeShape, createPreviewNode, trianglePoints, updatePreviewNode, type Pt } from "../../lib/shapes";
 import { MIN_TEXT_W, clampFontSize, newTextBox, textAttrs } from "../../lib/text";
-import { PAGE_H, PAGE_W, type View } from "../../lib/view";
+import { PAGE_W, pageHeight, type View } from "../../lib/view";
+import PageScrollbar from "./PageScrollbar";
 import { selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import { useModeStore } from "../../store/useModeStore";
 import { screenToPage, useViewStore } from "../../store/useViewStore";
@@ -181,10 +182,14 @@ export default function Board() {
     const el = containerRef.current!;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault(); // pas de défilement de la fenêtre
-      if (!e.ctrlKey && !e.metaKey) return;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       const dy = e.deltaY * unit;
-      const { zoomAt } = useViewStore.getState();
+      const { zoomAt, scrollBy } = useViewStore.getState();
+      if (!e.ctrlKey && !e.metaKey) {
+        // Seule une page double défile à la molette
+        if (selectCurrentPage(useBoardStore.getState()).tall) scrollBy(dy);
+        return;
+      }
       const r = el.getBoundingClientRect();
       // petits deltas (pincement de pavé tactile) : plus sensibles qu'un cran de molette
       const k = Math.abs(dy) < 40 ? 0.012 : 0.0015;
@@ -198,6 +203,12 @@ export default function Board() {
   useEffect(() => {
     abortDrawing();
   }, [page.id]);
+
+  // --- Page simple ou double : la vue s'y adapte (une page double s'ouvre par le haut)
+  const ph = pageHeight(page);
+  useEffect(() => {
+    useViewStore.getState().setPageHeight(ph);
+  }, [page.id, ph]);
 
   // --- Transformer attaché à l'objet sélectionné
   useEffect(() => {
@@ -381,7 +392,7 @@ export default function Board() {
     const page = selectCurrentPage(st);
     const layer = layerRef.current!;
     const p = screenToPage(sp);
-    if (p.x < 0 || p.y < 0 || p.x >= PAGE_W || p.y >= PAGE_H) return;
+    if (p.x < 0 || p.y < 0 || p.x >= PAGE_W || p.y >= pageHeight(page)) return;
     const color = st.color;
     const idx = new Map(page.objects.map((o, i) => [o.id, i]));
     const boxOf = (id: string): Box | undefined =>
@@ -425,15 +436,16 @@ export default function Board() {
     filling.current = true;
     try {
       const borders = page.objects.filter((o) => o !== old && o.kind !== "text");
-      const canvas = await renderObjects(borders, PAGE_W, PAGE_H, 1);
-      const data = canvas.getContext("2d")!.getImageData(0, 0, PAGE_W, PAGE_H).data;
-      const region = floodRegion(data, PAGE_W, PAGE_H, p.x, p.y);
+      const H = pageHeight(page);
+      const canvas = await renderObjects(borders, PAGE_W, H, 1);
+      const data = canvas.getContext("2d")!.getImageData(0, 0, PAGE_W, H).data;
+      const region = floodRegion(data, PAGE_W, H, p.x, p.y);
       if (!region) return;
       if (region.transparentSeed && region.touchesEdge) {
         setNotice("Cette zone n'est pas fermée : rien n'a été rempli.");
         return;
       }
-      const px = regionPixels(region, PAGE_W, PAGE_H, hexToRgb(color));
+      const px = regionPixels(region, PAGE_W, H, hexToRgb(color));
       const out = document.createElement("canvas");
       out.width = px.w;
       out.height = px.h;
@@ -478,7 +490,7 @@ export default function Board() {
     const st = useBoardStore.getState();
     const page = selectCurrentPage(st);
     const p = screenToPage(sp);
-    if (p.x < 0 || p.y < 0 || p.x >= PAGE_W || p.y >= PAGE_H) return;
+    if (p.x < 0 || p.y < 0 || p.x >= PAGE_W || p.y >= pageHeight(page)) return;
     const id = st.stamp;
     const n = page.objects.filter((o) => o.kind === "image" && o.stamp === id).length + 1;
     const size = st.stampSize;
@@ -574,7 +586,7 @@ export default function Board() {
           id: nanoid(),
           kind: "text",
           text: "",
-          ...newTextBox(screenToPage(sp), st.textSize),
+          ...newTextBox(screenToPage(sp), st.textSize, pageHeight(selectCurrentPage(st))),
           fontSize: st.textSize,
           ...(st.textFont ? { font: st.textFont } : {}),
           color: st.color,
@@ -1047,7 +1059,7 @@ export default function Board() {
           left: view.x,
           top: view.y,
           width: PAGE_W * view.s,
-          height: PAGE_H * view.s,
+          height: ph * view.s,
           ...backgroundStyle(page.background, view.s),
         }}
       />}
@@ -1073,7 +1085,7 @@ export default function Board() {
           clipX={0}
           clipY={0}
           clipWidth={PAGE_W}
-          clipHeight={PAGE_H}
+          clipHeight={ph}
         >
           {elements}
         </Layer>
@@ -1089,7 +1101,7 @@ export default function Board() {
           clipX={0}
           clipY={0}
           clipWidth={PAGE_W}
-          clipHeight={PAGE_H}
+          clipHeight={ph}
         />
 
         {/* Calque UI à l'échelle 1 : les poignées gardent une taille tactile constante */}
@@ -1112,6 +1124,8 @@ export default function Board() {
       </Stage>
 
       <PlayButtons videos={videos} view={view} live={liveVideo} interactingId={interactingId} />
+
+      {page.tall && !hiddenMode && <PageScrollbar />}
 
       {notice && (
         <div className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-slate-900/90 px-4 py-2 text-sm text-white shadow-lg">

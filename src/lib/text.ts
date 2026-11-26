@@ -17,10 +17,10 @@ const MAX_FONT = 600;
 export const clampFontSize = (n: number) => Math.min(MAX_FONT, Math.max(MIN_FONT, Math.round(n)));
 
 /** Géométrie d'une nouvelle zone : la première ligne est centrée sur le point cliqué, dans la page. */
-export function newTextBox(p: Pt, fontSize: number) {
+export function newTextBox(p: Pt, fontSize: number, pageH = PAGE_H) {
   const lineH = fontSize * TEXT_LINE_HEIGHT;
   const x = Math.min(PAGE_W - MIN_TEXT_W, Math.max(0, p.x));
-  const y = Math.min(PAGE_H - lineH, Math.max(0, p.y - lineH / 2));
+  const y = Math.min(pageH - lineH, Math.max(0, p.y - lineH / 2));
   return { x, y, w: Math.min(DEFAULT_W, PAGE_W - x) };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAGE_H, PAGE_W, clampView, fitView, zoomViewAt } from "./view";
+import { PAGE_H, PAGE_W, TALL_H, clampView, fitView, pageHeight, zoomViewAt } from "./view";
 
 describe("fitView", () => {
   it("remplit un écran de même format que la page", () => {
@@ -53,5 +53,24 @@ describe("zoomViewAt", () => {
     expect(z.s).toBe(1);
     expect((400 - z.x) / z.s).toBeCloseTo((400 - v.x) / v.s);
     expect((300 - z.y) / z.s).toBeCloseTo((300 - v.y) / v.s);
+  });
+});
+
+describe("page double hauteur", () => {
+  it("a deux fois la hauteur d'une page simple", () => {
+    expect(pageHeight({})).toBe(PAGE_H);
+    expect(pageHeight({ tall: true })).toBe(TALL_H);
+  });
+
+  it("s'affiche à la même échelle qu'une page simple, en partant du haut", () => {
+    const v = fitView(960, 540, TALL_H);
+    expect(v).toEqual({ s: 0.5, x: 0, y: 0 });
+  });
+
+  it("défile jusqu'en bas, sans dépasser", () => {
+    const bas = clampView({ s: 0.5, x: 0, y: -99999 }, 960, 540, TALL_H);
+    expect(bas.y).toBe(540 - TALL_H * 0.5);
+    const haut = clampView({ s: 0.5, x: 0, y: 99999 }, 960, 540, TALL_H);
+    expect(haut.y).toBe(0);
   });
 });

@@ -11,11 +11,39 @@ import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 import { playIcon } from "../../lib/exporter";
 import { arrowHeadPoints, arrowSize, trianglePoints } from "../../lib/shapes";
 import { TEXT_LINE_HEIGHT, textCss } from "../../lib/text";
-import { PAGE_H, PAGE_W } from "../../lib/view";
+import { PAGE_H, PAGE_W, pageHeight } from "../../lib/view";
+import { confirmChoice } from "../../lib/files";
+import { useSettingsStore } from "../../store/useSettingsStore";
 import { selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
 import type { BackgroundType, BoardObject, Page, StrokeObject } from "../../types";
 
 const THUMB_W = 150;
+
+/** Bas d'un objet sur la page (approché : sans la rotation ; un texte compte par son haut). */
+function bottomOf(o: BoardObject): number {
+  if (o.kind === "stroke") {
+    let max = 0;
+    for (let i = 1; i < o.points.length; i += 2) max = Math.max(max, o.points[i]);
+    return o.y + max * o.scaleY;
+  }
+  if (o.kind === "text") return o.y;
+  return o.y + Math.max(0, o.h) * o.scaleY;
+}
+
+/** Page simple ou double. Revenir en simple quand le bas est occupé : on prévient d'abord. */
+async function setTall(page: Page, tall: boolean) {
+  const st = useBoardStore.getState();
+  if (!tall && page.objects.some((o) => bottomOf(o) > PAGE_H)) {
+    const ok = await confirmChoice(
+      "Le bas de cette page contient des éléments. En hauteur simple, ils ne seront plus visibles (ils restent enregistrés, et réapparaissent si la page repasse en double hauteur).",
+      "Passer en hauteur simple",
+      "Annuler",
+      "warning"
+    );
+    if (!ok) return;
+  }
+  st.setPageTall(page.id, tall);
+}
 
 const tf = (o: BoardObject) =>
   `translate(${o.x} ${o.y}) rotate(${o.rotation}) scale(${o.scaleX} ${o.scaleY})`;
@@ -93,7 +121,7 @@ function ThumbObject({ o }: { o: BoardObject }) {
 
 export const PageThumb = memo(function PageThumb({ page }: { page: Page }) {
   const bw = PAGE_W;
-  const bh = PAGE_H;
+  const bh = pageHeight(page);
   const scale = THUMB_W / bw;
   const thumbH = Math.round(bh * scale);
   const maskId = `mask-${useId().replace(/:/g, "")}`; // unique même si la page est montrée deux fois
@@ -202,6 +230,8 @@ export default function PageSorter() {
   const addPage = useBoardStore((s) => s.addPage);
   const reorderPages = useBoardStore((s) => s.reorderPages);
   const setBackground = useBoardStore((s) => s.setBackground);
+  const currentPage = useBoardStore(selectCurrentPage);
+  const tallOption = useSettingsStore((s) => s.tallPages);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const currentIndex = pages.findIndex((p) => p.id === currentPageId);
@@ -299,6 +329,30 @@ export default function PageSorter() {
               ))}
             </div>
           </div>
+
+          {/* Proposé quand l'option est activée ; toujours là pour une page déjà double (pour la ramener en simple) */}
+          {(tallOption || currentPage.tall) && (
+            <div>
+              <div className="mb-1.5 text-xs font-medium text-slate-500">Hauteur de la page</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([false, true] as const).map((tall) => (
+                  <button
+                    key={String(tall)}
+                    type="button"
+                    aria-pressed={!!currentPage.tall === tall}
+                    onClick={() => void setTall(currentPage, tall)}
+                    className={`h-10 rounded-lg border text-xs font-medium ${
+                      !!currentPage.tall === tall
+                        ? "border-blue-600 bg-blue-50 text-blue-700"
+                        : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {tall ? "Double" : "Simple"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col gap-2 overflow-y-auto pr-0.5">
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
