@@ -1,5 +1,6 @@
 import { nanoid } from "nanoid";
-import type { BackgroundType, BoardObject, Page } from "../types";
+import type { BackgroundType, BoardObject, Page, TextObject, TextRun } from "../types";
+import { cleanRuns } from "./richText";
 import { sanitizeObject } from "./session";
 import { BACKGROUND_LABELS } from "./backgrounds";
 import { MIN_TEXT_W, clampFontSize } from "./text";
@@ -100,21 +101,37 @@ function styleOf(css: string | null): TextStyle {
   };
 }
 
-/** Le texte d'une zone OpenBoard : un style par zone, celui du premier passage écrit. */
-function parseQtText(content: string): { text: string; style: TextStyle; align?: "center" | "right"; link: string | null; mixed: boolean } {
+/** Passages d'un texte Qt, chacun avec son style complet (celui du corps, corrigé par ses balises <span>). */
+function qtRuns(body: HTMLElement, paragraphs: Element[]): { text: string; style: TextStyle }[] {
+  const runs: { text: string; style: TextStyle }[] = [];
+  const base = styleOf(body.getAttribute("style"));
+  const add = (text: string, style: TextStyle) => runs.push({ text, style });
+  const walk = (n: Node, style: TextStyle) => {
+    if (n.nodeType === Node.TEXT_NODE) return add(n.textContent ?? "", style);
+    if (!(n instanceof Element)) return;
+    if (n.localName === "br") return add("\n", style);
+    let own = style;
+    if (n.localName === "span" || n.localName === "a") {
+      own = { ...style };
+      for (const [k, v] of Object.entries(styleOf(n.getAttribute("style")))) if (v !== undefined) (own as Record<string, unknown>)[k] = v;
+    }
+    n.childNodes.forEach((c) => walk(c, own));
+  };
+  if (!paragraphs.length) walk(body, base);
+  paragraphs.forEach((p, i) => {
+    if (i > 0) add("\n", runs[runs.length - 1]?.style ?? base);
+    walk(p, base);
+  });
+  return runs;
+}
+
+/** Le texte d'une zone OpenBoard : le style de la zone est celui du premier passage écrit, les autres en diffèrent. */
+function parseQtText(content: string): { text: string; style: TextStyle; runs: { text: string; style: TextStyle }[]; align?: "center" | "right"; link: string | null } {
   const doc = new DOMParser().parseFromString(content, "text/html");
   const paragraphs = [...doc.body.querySelectorAll("p")];
-  const lineOf = (p: Element) => {
-    const clone = p.cloneNode(true) as Element;
-    clone.querySelectorAll("br").forEach((b) => b.replaceWith("\n"));
-    return clone.textContent ?? "";
-  };
-  const text = paragraphs.length ? paragraphs.map(lineOf).join("\n") : doc.body.textContent ?? "";
-  const spans = [...doc.body.querySelectorAll("span")].filter((s) => s.textContent?.trim());
-  const body = styleOf(doc.body.getAttribute("style"));
-  const first = styleOf(spans[0]?.getAttribute("style") ?? null);
-  const style: TextStyle = { ...body };
-  for (const [k, v] of Object.entries(first)) if (v !== undefined) (style as Record<string, unknown>)[k] = v;
+  const runs = qtRuns(doc.body, paragraphs);
+  const text = runs.map((r) => r.text).join("");
+  const style = runs.find((r) => r.text.trim())?.style ?? styleOf(doc.body.getAttribute("style"));
   const a = paragraphs[0]?.getAttribute("align");
   const links = [...doc.body.querySelectorAll("a[href]")];
   const href = links.length === 1 ? links[0].getAttribute("href") : null;
@@ -123,7 +140,7 @@ function parseQtText(content: string): { text: string; style: TextStyle; align?:
     style,
     align: a === "center" || a === "right" ? a : undefined,
     link: href && text.trim() === (links[0].textContent ?? "").trim() ? href : null,
-    mixed: new Set(spans.map((s) => s.getAttribute("style"))).size > 1,
+    runs,
   };
 }
 
@@ -317,8 +334,7 @@ async function readPage(svg: string, source: UbzSource, pg: number, media: Map<s
             h: audio ? 64 : 270,
           }];
         }
-        if (q.mixed) warn(`page ${pg} : un texte à plusieurs styles a été simplifié`);
-        return [{
+        const zone: TextObject = {
           ...pos,
           kind: "text",
           text: q.text,
@@ -330,7 +346,18 @@ async function readPage(svg: string, source: UbzSource, pg: number, media: Map<s
           ...(q.style.italic ? { italic: true as const } : {}),
           ...(q.style.underline ? { underline: true as const } : {}),
           ...(q.align ? { align: q.align } : {}),
-        }];
+        };
+        // Plusieurs styles : chaque passage garde le sien, aux mêmes proportions que la zone
+        const runs: TextRun[] = q.runs.map(({ text, style }) => ({
+          text,
+          ...(style.color ? { color: style.color } : {}),
+          ...(style.fontSize ? { fontSize: clampFontSize(style.fontSize * sy * k) } : {}),
+          ...(style.font ? { font: style.font } : {}),
+          bold: !!style.bold,
+          italic: !!style.italic,
+          underline: !!style.underline,
+        }));
+        return [{ ...zone, ...cleanRuns(zone, runs) }];
       }
       default:
         return []; // fond, et instruments d'OpenBoard (règle, compas…) laissés sur la page

@@ -52,6 +52,23 @@ describe("pages double hauteur", () => {
   });
 });
 
+describe("texte à plusieurs styles", () => {
+  const rich: BoardObject = {
+    ...tf, id: "r", kind: "text", text: "ab", w: 500, fontSize: 48, color: "#111111",
+    runs: [{ text: "a", color: "#ef4444", fontSize: 96, bold: true }, { text: "b", font: "", italic: false }],
+  };
+  const reread = (o: BoardObject) => parseSession(serializeSession([{ id: "p", background: "blank", objects: [o] }], "p")).pages[0].objects[0];
+
+  it("garde le style de chaque passage", () => {
+    expect(reread(rich)).toEqual(rich);
+  });
+
+  it("oublie des passages qui ne redonnent pas le texte", () => {
+    const faux = { ...rich, runs: [{ text: "zz" }] } as BoardObject;
+    expect(reread(faux)).not.toHaveProperty("runs");
+  });
+});
+
 describe("parseSession : fichiers invalides", () => {
   it.each([
     ["pas du JSON", "{oups", /illisible/],

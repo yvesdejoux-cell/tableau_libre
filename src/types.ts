@@ -61,6 +61,20 @@ export interface ImageObject extends Transform {
   stamp?: string; // tampon posé (son identifiant) : sert à numéroter les tampons 1, 2, 3 et A, B, C
 }
 
+/**
+ * Morceau de texte d'une zone à plusieurs styles. Une propriété absente reprend celle de la zone ;
+ * `false` sert à retirer le gras (l'italique, le soulignement) d'un passage dans une zone qui l'a.
+ */
+export interface TextRun {
+  text: string;
+  color?: string;
+  fontSize?: number;
+  font?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+}
+
 /** Zone de texte : (x, y) = coin haut-gauche, w = largeur de retour à la ligne (la hauteur suit le contenu). */
 export interface TextObject extends Transform {
   id: string;
@@ -75,6 +89,8 @@ export interface TextObject extends Transform {
   italic?: true;
   underline?: true;
   align?: "center" | "right";
+  // Passages de styles différents ; absent : tout le texte a le style de la zone. Leurs textes mis bout à bout = `text`.
+  runs?: TextRun[];
 }
 
 /**

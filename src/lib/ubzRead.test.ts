@@ -32,6 +32,10 @@ const everyObject: BoardObject[] = [
   { ...tf, id: "f", kind: "shape", shape: "ellipse", x: 100, y: 100, w: 30, h: 40, color: "#ff8000", width: 5 },
   { ...tf, id: "g", kind: "text", x: 10, y: 20, w: 600, fontSize: 48, color: "#c00000", bold: true, align: "center", font: "Times New Roman", text: "é & <b>\nligne 2" },
   { ...tf, scaleX: 2, id: "h", kind: "image", x: 10, y: 20, w: 300, h: 200, src: PNG_1X2 },
+  {
+    ...tf, id: "i", kind: "text", x: 10, y: 300, w: 800, fontSize: 48, color: "#111827", text: "Un mot\nrouge",
+    runs: [{ text: "Un " }, { text: "mot", fontSize: 96, bold: true }, { text: "\n" }, { text: "rouge", color: "#ef4444", italic: true }],
+  },
 ];
 
 describe("aller-retour dans Tableau Libre", () => {
@@ -145,6 +149,22 @@ describe("page réécrite par OpenBoard", () => {
     const html = `&lt;html&gt;&lt;body style=" font-family:'Segoe UI'; font-size:9pt;"&gt;&lt;p align="center"&gt;&lt;span style=" font-family:'Arial'; font-size:48pt; font-weight:700; font-style:italic; text-decoration: underline; color:#c00000;"&gt;Bonjour&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;`;
     const doc = await readUbz(sourceOf(openBoardPage(`<foreignObject ub:type="text" width="608" height="44" transform="matrix(1, 0, 0, 1, -364, -24)"><itemTextContent>${html}</itemTextContent></foreignObject>`)));
     expect(doc.pages[0].objects[0]).toMatchObject({ kind: "text", text: "Bonjour", x: 600, y: 520, w: 600, fontSize: 64, color: "#c00000", font: "Arial", bold: true, italic: true, underline: true, align: "center" });
+  });
+
+  it("garde les styles de chaque passage d'un texte", async () => {
+    const rich = everyObject.find((o) => o.id === "i")!;
+    const { files } = buildUbz({ title: "T", size, pages: [{ background: "blank", objects: [rich] }], currentIndex: 0 });
+    // Comme une page réécrite par OpenBoard : plus rien de propre à Tableau Libre
+    for (const [name, data] of files) {
+      if (name.endsWith(".svg")) files.set(name, new TextEncoder().encode(new TextDecoder().decode(data).replace(/ tl:(object|index)="[^"]*"/g, "")));
+    }
+    const doc = await readUbz(sourceOf(files));
+    expect(doc.pages[0].objects[0]).toMatchObject({
+      kind: "text", text: "Un mot\nrouge", fontSize: 48, color: "#111827",
+      // Le passage à la ligne prend le style de ce qui le précède (sans effet visible)
+      runs: [{ text: "Un " }, { text: "mot\n", fontSize: 96, bold: true }, { text: "rouge", color: "#ef4444", italic: true }],
+    });
+    expect(doc.warnings).toEqual([]);
   });
 
   it("signale un widget au lieu de l'ignorer en silence", async () => {

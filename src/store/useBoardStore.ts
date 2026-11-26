@@ -5,6 +5,7 @@ import { DEFAULT_TEXT_SIZE } from "../lib/text";
 import { DEFAULT_STAMP_SIZE, type StampId } from "../lib/stamps";
 import type { BackgroundType, BoardObject, EraserMode, HighlighterMode, Page, ShapeObject, TextObject, Tool, WidthKey } from "../types";
 import { fitView } from "../lib/view";
+import { cleanRuns, rangeStyle, runsOf, setZoneStyle, styleRange, type RunStyle, type StyleKey } from "../lib/richText";
 import { useWidgetStore } from "./useWidgetStore";
 
 const MAX_HISTORY = 50;
@@ -34,6 +35,7 @@ interface BoardState extends Snapshot {
   // récupération le voient), et toute l'édition ne compte que pour un point d'historique.
   editingId: string | null;
   editBase: Snapshot | null; // état d'avant l'édition
+  textSel: { start: number; end: number } | null; // caractères sélectionnés dans la zone en cours d'édition
 
   // Vidéo dont les commandes reçoivent les clics (le tableau les laisse alors passer)
   interactingId: string | null;
@@ -47,6 +49,9 @@ interface BoardState extends Snapshot {
   applyDefaultWidths: () => void;
   setTextSize: (n: number) => void;
   setTextFont: (font: string | undefined) => void;
+  /** Gras, italique, souligné : sur la sélection, ou toute la zone sans sélection. */
+  toggleTextStyle: (key: "bold" | "italic" | "underline") => void;
+  setTextSel: (sel: { start: number; end: number } | null) => void;
   setStamp: (id: StampId) => void;
   setStampSize: (n: number) => void;
   select: (id: string | null) => void;
@@ -111,6 +116,21 @@ export const selectColorTarget = (s: BoardState): TextObject | ShapeObject | und
   return selectActiveText(s) ?? (o?.kind === "shape" && !o.locked ? o : undefined);
 };
 
+/** Style appliqué aux caractères sélectionnés de la zone en cours d'édition ; false s'il n'y a pas de sélection. */
+function applyToSelection(s: BoardState, o: TextObject, patch: RunStyle): boolean {
+  const sel = s.editingId === o.id ? s.textSel : null;
+  if (!sel || sel.end <= sel.start) return false;
+  s.patchEditedText(cleanRuns(o, styleRange(runsOf(o), sel.start, sel.end, patch)));
+  return true;
+}
+
+/** Style de toute la zone (les passages perdent leur propre valeur) : pendant l'édition, ou zone sélectionnée. */
+function styleZone<K extends StyleKey>(s: BoardState, o: TextObject, key: K, value: TextObject[K]) {
+  const patch = setZoneStyle(o, key, value);
+  if (s.editingId === o.id) s.patchEditedText(patch);
+  else s.updateObject(o.id, patch);
+}
+
 /** Décalage d'une copie, en pixels de page. */
 export const COPY_OFFSET = 30;
 
@@ -150,6 +170,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   stampSize: DEFAULT_STAMP_SIZE,
   editingId: null,
   editBase: null,
+  textSel: null,
   interactingId: null,
 
   setInteracting: (interactingId) => set({ interactingId }),
@@ -159,24 +180,38 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   setColor: (color) => {
     const s = get();
     const target = selectColorTarget(s);
+    if (target?.kind === "text" && applyToSelection(s, target, { color })) return;
     set({ color });
-    if (target && s.editingId) s.patchEditedText({ color });
+    if (target?.kind === "text") styleZone(s, target, "color", color);
+    else if (target && s.editingId) s.patchEditedText({ color });
     else if (target) s.updateObject(target.id, { color });
   },
   setTextSize: (textSize) => {
     const s = get();
     const target = selectActiveText(s);
+    if (target && applyToSelection(s, target, { fontSize: textSize })) return;
     set({ textSize });
-    if (target && s.editingId) s.patchEditedText({ fontSize: textSize });
-    else if (target) s.updateObject(target.id, { fontSize: textSize });
+    if (target) styleZone(s, target, "fontSize", textSize);
   },
   setTextFont: (textFont) => {
     const s = get();
     const target = selectActiveText(s);
+    if (target && applyToSelection(s, target, { font: textFont ?? "" })) return;
     set({ textFont });
-    if (target && s.editingId) s.patchEditedText({ font: textFont });
-    else if (target) s.updateObject(target.id, { font: textFont });
+    if (target) styleZone(s, target, "font", textFont);
   },
+  toggleTextStyle: (key) => {
+    const s = get();
+    const target = selectActiveText(s);
+    if (!target) return;
+    const sel = s.editingId === target.id ? s.textSel : null;
+    if (sel && sel.end > sel.start) {
+      applyToSelection(s, target, { [key]: !rangeStyle(target, sel.start, sel.end)[key] });
+      return;
+    }
+    styleZone(s, target, key, target[key] ? undefined : true);
+  },
+  setTextSel: (textSel) => set({ textSel }),
   setStamp: (stamp) => set({ stamp }),
   setStampSize: (stampSize) => set({ stampSize }),
   setWidth: (key, w) => set((s) => ({ widths: { ...s.widths, [key]: w } })),
@@ -191,6 +226,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     set((s) => ({
       editBase: snap(s),
       editingId: o.id,
+      textSel: null,
       pages: mapCurrent(s, (p) => ({ ...p, objects: [...p.objects, o] })),
     })),
 
@@ -198,7 +234,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     set((s) => {
       const o = selectCurrentPage(s).objects.find((x) => x.id === id);
       if (o?.kind !== "text") return s;
-      return { editBase: snap(s), editingId: id, color: o.color, textSize: o.fontSize, textFont: o.font };
+      return { editBase: snap(s), editingId: id, textSel: null, color: o.color, textSize: o.fontSize, textFont: o.font };
     }),
 
   patchEditedText: (patch) =>
@@ -213,7 +249,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     set((s) => {
       const { editingId: id, editBase: base } = s;
       if (!id || !base) return s;
-      const closed = { editingId: null, editBase: null };
+      const closed = { editingId: null, editBase: null, textSel: null };
       const o = selectCurrentPage(s).objects.find((x) => x.id === id);
       const empty = o?.kind === "text" && !o.text.trim();
       const existed = base.pages.some((p) => p.objects.some((x) => x.id === id));

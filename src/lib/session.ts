@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import { SHAPE_TOOLS, type BackgroundType, type BoardObject, type Page } from "../types";
+import { SHAPE_TOOLS, type BackgroundType, type BoardObject, type Page, type TextRun } from "../types";
 import { APP_NAME } from "./app";
 import { BACKGROUND_LABELS } from "./backgrounds";
 import { DEFAULT_TEXT_SIZE, MIN_TEXT_W, clampFontSize } from "./text";
@@ -51,6 +51,26 @@ export function serializeSession(pages: Page[], currentPageId: string): string {
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
+
+/** Passages d'un texte à plusieurs styles : gardés seulement s'ils redonnent exactement le texte. */
+function sanitizeRuns(v: unknown, text: string): { runs?: TextRun[] } {
+  if (!Array.isArray(v) || !v.length) return {};
+  const runs: TextRun[] = [];
+  for (const x of v) {
+    if (!x || typeof x !== "object" || typeof (x as TextRun).text !== "string") return {};
+    const r = x as Record<string, unknown>;
+    runs.push({
+      text: r.text as string,
+      ...(typeof r.color === "string" && /^#[0-9a-f]{3,8}$/i.test(r.color) ? { color: r.color } : {}),
+      ...(typeof r.fontSize === "number" && Number.isFinite(r.fontSize) ? { fontSize: clampFontSize(r.fontSize) } : {}),
+      ...(typeof r.font === "string" ? { font: r.font } : {}),
+      ...(typeof r.bold === "boolean" ? { bold: r.bold } : {}),
+      ...(typeof r.italic === "boolean" ? { italic: r.italic } : {}),
+      ...(typeof r.underline === "boolean" ? { underline: r.underline } : {}),
+    });
+  }
+  return runs.map((r) => r.text).join("") === text ? { runs } : {};
+}
 
 /** Valide et reconstruit un objet ; un objet invalide est simplement ignoré. */
 export function sanitizeObject(o: unknown, assets: Record<string, string> = {}): BoardObject[] {
@@ -117,6 +137,7 @@ export function sanitizeObject(o: unknown, assets: Record<string, string> = {}):
           ...(r.italic === true ? { italic: true as const } : {}),
           ...(r.underline === true ? { underline: true as const } : {}),
           ...(r.align === "center" || r.align === "right" ? { align: r.align } : {}),
+          ...sanitizeRuns(r.runs, text),
         },
       ];
     }

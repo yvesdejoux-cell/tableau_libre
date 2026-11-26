@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowBigUp, CornerDownLeft, Delete, Keyboard } from "lucide-react";
 import { useDraggable } from "../../hooks/useDraggable";
 import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
@@ -39,8 +39,8 @@ function Key(props: { label: string; onPress: () => void; children: ReactNode; g
 
 /** Clavier AZERTY intégré : ne dépend ni d'un clavier physique ni du clavier tactile du système. */
 export default function ScreenKeyboard(props: {
-  target: RefObject<HTMLTextAreaElement | null>;
-  onText: (text: string) => void;
+  /** Remplace la sélection (ou, sans sélection, les `before` caractères avant le curseur) par `str`. */
+  edit: (str: string, before: number) => void;
 }) {
   const drag = useDraggable("clavier", (w, h) => ({
     x: (window.innerWidth - w) / 2,
@@ -49,15 +49,7 @@ export default function ScreenKeyboard(props: {
   const [shift, setShift] = useState(false);
   const [symbols, setSymbols] = useState(false);
 
-  /** Remplace le caractère sélectionné (ou les `before` caractères avant le curseur) par `str`. */
-  const edit = (str: string, before = 0) => {
-    const el = props.target.current;
-    if (!el) return;
-    const collapsed = el.selectionStart === el.selectionEnd;
-    const start = collapsed ? Math.max(0, el.selectionStart - before) : el.selectionStart;
-    el.setRangeText(str, start, el.selectionEnd, "end");
-    props.onText(el.value);
-  };
+  const edit = (str: string, before = 0) => props.edit(str, before);
 
   const press = (ch: string) => {
     edit(shift ? ch.toLocaleUpperCase("fr") : ch);

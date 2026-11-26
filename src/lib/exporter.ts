@@ -5,6 +5,7 @@ import { drawBackground } from "./backgroundCanvas";
 import { arrowSize, trianglePoints } from "./shapes";
 import { HIGHLIGHT_OPACITY } from "./ubz";
 import { textAttrs } from "./text";
+import { drawRich, richHeight } from "./richText";
 import { pageHeight } from "./view";
 import { loadFonts } from "./fonts";
 
@@ -124,7 +125,11 @@ function nodeFor(o: Exclude<BoardObject, VideoObject>, images: Map<string, HTMLI
     }
   }
 
-  if (o.kind === "text") return new Konva.Text({ ...common, ...textAttrs(o) });
+  if (o.kind === "text") {
+    if (!o.runs) return new Konva.Text({ ...common, ...textAttrs(o) });
+    // Plusieurs styles : dessinés comme au tableau
+    return new Konva.Shape({ ...common, width: o.w, height: richHeight(o), sceneFunc: (ctx) => drawRich(ctx._context, o) });
+  }
 
   const img = images.get(o.src);
   return img ? new Konva.Image({ ...common, image: img, width: o.w, height: o.h }) : null;

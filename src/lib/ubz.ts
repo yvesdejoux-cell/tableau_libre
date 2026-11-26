@@ -1,4 +1,5 @@
 import type { BackgroundType, BoardObject, Page, TextObject, VideoObject } from "../types";
+import { maxFontSize, resolve, runsOf, type RunStyle } from "./richText";
 
 /**
  * Écriture du format UBZ d'OpenBoard : un zip avec metadata.rdf, une page SVG par fichier (origine au centre)
@@ -119,23 +120,29 @@ const qtDocument = (paragraphs: string) =>
   '<html><head><meta name="qrichtext" content="1" /><style type="text/css">p, li { white-space: pre-wrap; }</style></head>' +
   `<body style=" font-family:'Arial'; font-size:24px; font-weight:400; font-style:normal;">${paragraphs}</body></html>`;
 
-/** Le texte au format de Qt, seul format lu par OpenBoard dans itemTextContent. */
+/** Le texte au format de Qt, seul format lu par OpenBoard dans itemTextContent : un paragraphe par ligne, un passage par style. */
 function textHtml(o: TextObject): string {
-  const css = [
-    `font-family:'${(o.font ?? "Arial").replace(/'/g, "")}'`,
-    `font-size:${o.fontSize}px`,
-    `font-weight:${o.bold ? 700 : 400}`,
-    `font-style:${o.italic ? "italic" : "normal"}`,
-    `color:${o.color}`,
-    ...(o.underline ? ["text-decoration: underline"] : []),
-  ].join("; ");
+  const css = (r: RunStyle) => {
+    const s = resolve(o, r);
+    return [
+      `font-family:'${(s.font ?? "Arial").replace(/'/g, "")}'`,
+      `font-size:${s.fontSize}px`,
+      `font-weight:${s.bold ? 700 : 400}`,
+      `font-style:${s.italic ? "italic" : "normal"}`,
+      `color:${s.color}`,
+      ...(s.underline ? ["text-decoration: underline"] : []),
+    ].join("; ");
+  };
   const align = o.align ? ` align="${o.align}"` : "";
-  return qtDocument(
-    o.text
-      .split("\n")
-      .map((line) => `<p${align} style="${BLOCK}"><span style=" ${css};">${html(line)}</span></p>`)
-      .join("")
-  );
+  const lines: string[][] = [[]];
+  for (const { text, ...style } of runsOf(o)) {
+    text.split("\n").forEach((part, i) => {
+      if (i > 0) lines.push([]);
+      if (part) lines[lines.length - 1].push(`<span style=" ${css(style)};">${html(part)}</span>`);
+    });
+  }
+  // Ligne vide : un passage vide lui garde sa hauteur
+  return qtDocument(lines.map((spans) => `<p${align} style="${BLOCK}">${spans.join("") || `<span style=" ${css({})};"></span>`}</p>`).join(""));
 }
 
 /** OpenBoard n'a pas de lecteur de lien : ce texte cliquable, qu'il conserve, garde l'adresse quoi qu'il arrive. */
@@ -144,7 +151,7 @@ export const linkHtml = (url: string) =>
 
 const noteHtml = (text: string) => qtDocument(`<p style="${BLOCK}"><span style=" font-size:24px; color:#b91c1c;">${html(text)}</span></p>`);
 
-const textHeight = (o: TextObject) => o.text.split("\n").length * o.fontSize * 1.2 + 2 * TEXT_MARGIN;
+const textHeight = (o: TextObject) => o.text.split("\n").length * maxFontSize(o) * 1.2 + 2 * TEXT_MARGIN;
 
 const BACKGROUNDS: Record<BackgroundType, { dark?: boolean; crossed?: boolean; ruled?: boolean; intermediate?: boolean }> = {
   blank: {},

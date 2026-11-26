@@ -37,6 +37,24 @@ test("texte : saisie au clavier, puis reprise et modification", async ({ page })
   expect(objs[0].text).toBe("Bonjour\nla classe !");
 });
 
+test("texte : couleur et gras sur quelques lettres seulement", async ({ page }) => {
+  await outil(page, "Texte");
+  await page.mouse.click(600, 400);
+  await page.keyboard.type("Bonjour la classe");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+ArrowLeft"); // « classe »
+  await page.getByRole("button", { name: "Couleur #ef4444" }).click();
+  await page.keyboard.press("Control+b");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" !");
+  await page.mouse.click(1200, 700);
+  const [o] = (await objets(page)) as any[];
+  expect(o.text).toBe("Bonjour la classe !");
+  expect(o.runs).toEqual([
+    { text: "Bonjour la " },
+    { text: "classe !", color: "#ef4444", bold: true }, // la suite tapée garde le style des lettres d'avant
+  ]);
+});
+
 test("texte : clavier à l'écran et taille", async ({ page }) => {
   await outil(page, "Texte");
   await page.mouse.click(600, 400);

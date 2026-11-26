@@ -11,6 +11,7 @@ import { DragGrip, EdgeTab, RetractButton } from "../FloatingBox/BoxControls";
 import { playIcon } from "../../lib/exporter";
 import { arrowHeadPoints, arrowSize, trianglePoints } from "../../lib/shapes";
 import { TEXT_LINE_HEIGHT, textCss } from "../../lib/text";
+import { runCss } from "../../lib/richText";
 import { PAGE_H, PAGE_W, pageHeight } from "../../lib/view";
 import { confirmChoice } from "../../lib/files";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -87,7 +88,13 @@ function ThumbObject({ o }: { o: BoardObject }) {
             overflowWrap: "anywhere",
           }}
         >
-          {o.text}
+          {o.runs
+            ? o.runs.map(({ text, ...style }, i) => (
+                <span key={i} style={runCss(o, style, 1)}>
+                  {text}
+                </span>
+              ))
+            : o.text}
         </div>
       </foreignObject>
     );

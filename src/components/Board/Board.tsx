@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Konva from "konva";
-import { Arrow, Ellipse, Image as KImage, Layer, Line, Rect, Stage, Text as KText, Transformer } from "react-konva";
+import { Arrow, Ellipse, Image as KImage, Layer, Line, Rect, Shape, Stage, Text as KText, Transformer } from "react-konva";
 import { nanoid } from "nanoid";
 import { backgroundStyle } from "../../lib/backgrounds";
 import { findGuide, projectOnGuide, type Segment } from "../../lib/guides";
@@ -15,7 +15,8 @@ import { HIGHLIGHT_OPACITY } from "../../lib/ubz";
 import { PlayButtons, VideoBar, VideosLayer, type LiveVideo } from "../Video/VideosLayer";
 import ObjectBar, { type ScreenBox } from "./ObjectBar";
 import { arrowSize, computeShape, createPreviewNode, trianglePoints, updatePreviewNode, type Pt } from "../../lib/shapes";
-import { MIN_TEXT_W, clampFontSize, newTextBox, textAttrs } from "../../lib/text";
+import { MIN_TEXT_W, newTextBox, textAttrs } from "../../lib/text";
+import { drawRich, richHeight, scaleTextSizes } from "../../lib/richText";
 import { PAGE_W, pageHeight, type View } from "../../lib/view";
 import PageScrollbar from "./PageScrollbar";
 import { selectCurrentPage, useBoardStore } from "../../store/useBoardStore";
@@ -238,7 +239,7 @@ export default function Board() {
 
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)) return;
 
       const st = useBoardStore.getState();
       const mod = e.ctrlKey || e.metaKey;
@@ -292,7 +293,7 @@ export default function Board() {
     };
     const typing = () => {
       const el = document.activeElement;
-      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
     };
     // Ctrl+C sur un objet sélectionné : il va dans le presse-papiers interne, et une marque dans celui du
     // système. Si autre chose y est copié ensuite (une image, un texte), Ctrl+V collera cette autre chose.
@@ -888,7 +889,7 @@ export default function Board() {
           y: n.y(),
           rotation: n.rotation(),
           w: Math.max(MIN_TEXT_W, n.width() * sx),
-          fontSize: clampFontSize(o.fontSize * sy),
+          ...scaleTextSizes(o, sy),
         });
         return;
       }
@@ -968,20 +969,35 @@ export default function Board() {
     }
 
     if (o.kind === "text") {
+      const key = `${o.id}-${fontsVersion}`; // recréé quand une police arrive : Konva garde sinon l'ancienne mesure
+      const textProps = {
+        ...c,
+        visible: o.id !== editingId, // pendant l'édition, c'est le champ de saisie qui s'affiche
+        onDblClick: () => isSelect && !o.locked && startEditText(o.id),
+        onDblTap: () => isSelect && !o.locked && startEditText(o.id),
+        onTransform: (e: KEvt) => {
+          // Poignées latérales : on change la largeur de retour à la ligne, sans étirer les lettres
+          const anchor = trRef.current?.getActiveAnchor();
+          if (anchor !== "middle-left" && anchor !== "middle-right") return;
+          const n = e.target;
+          const width = Math.max(MIN_TEXT_W, n.width() * n.scaleX());
+          n.setAttrs({ width, scaleX: 1, ...(o.runs ? { height: richHeight(o, width) } : {}) });
+        },
+      };
+      if (!o.runs) return <KText key={key} {...textProps} {...textAttrs(o)} />;
+      // Plusieurs styles : Konva n'en gère qu'un par texte, la zone est dessinée ici
       return (
-        <KText
-          key={`${o.id}-${fontsVersion}`} // recréé quand une police arrive : Konva garde sinon l'ancienne mesure
-          {...c}
-          {...textAttrs(o)}
-          visible={o.id !== editingId} // pendant l'édition, c'est le champ de saisie qui s'affiche
-          onDblClick={() => isSelect && !o.locked && startEditText(o.id)}
-          onDblTap={() => isSelect && !o.locked && startEditText(o.id)}
-          onTransform={(e: KEvt) => {
-            // Poignées latérales : on change la largeur de retour à la ligne, sans étirer les lettres
-            const anchor = trRef.current?.getActiveAnchor();
-            if (anchor !== "middle-left" && anchor !== "middle-right") return;
-            const n = e.target;
-            n.setAttrs({ width: Math.max(MIN_TEXT_W, n.width() * n.scaleX()), scaleX: 1 });
+        <Shape
+          key={key}
+          {...textProps}
+          width={o.w}
+          height={richHeight(o)}
+          sceneFunc={(ctx, shape) => drawRich(ctx._context, o, shape.width())}
+          hitFunc={(ctx, shape) => {
+            ctx.beginPath();
+            ctx.rect(0, 0, shape.width(), shape.height());
+            ctx.closePath();
+            ctx.fillStrokeShape(shape);
           }}
         />
       );
